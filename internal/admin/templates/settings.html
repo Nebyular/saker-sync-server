@@ -1,0 +1,48 @@
+{{define "content"}}
+{{with .P}}
+<section class="card" aria-labelledby="gen-h">
+  <h2 id="gen-h">General</h2>
+  <form method="post" action="/admin/settings">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/settings">
+    <label for="registration">New accounts</label>
+    <select id="registration" name="registration">
+      <option value="invite" {{if eq .Config.Registration "invite"}}selected{{end}}>With an invite</option>
+      <option value="closed" {{if eq .Config.Registration "closed"}}selected{{end}}>Closed</option>
+    </select>
+    <fieldset>
+      <legend>Limits</legend>
+      <label for="recordKiB">Largest record <span class="hint">KiB</span></label>
+      <input id="recordKiB" name="recordKiB" type="number" min="1" value="{{.RecordKiB}}" required>
+      <label for="batchRecords">Records per upload</label>
+      <input id="batchRecords" name="batchRecords" type="number" min="1" value="{{.BatchRecords}}" required>
+      <label for="batchMiB">Largest upload <span class="hint">MiB</span></label>
+      <input id="batchMiB" name="batchMiB" type="number" min="1" value="{{.BatchMiB}}" required>
+      <label for="accountMiB">Storage per user <span class="hint">MiB</span></label>
+      <input id="accountMiB" name="accountMiB" type="number" min="1" value="{{.AccountMiB}}" required>
+    </fieldset>
+    <label for="proxies2">Trusted proxy addresses <span class="hint">one per line; only these may send X-Forwarded-For, and behind a reverse proxy only these are answered (at least one is needed then)</span></label>
+    <textarea id="proxies2" name="proxies" rows="3" spellcheck="false" {{if .ProxiesEnv}}disabled{{end}}>{{.Proxies}}</textarea>
+    <label for="logLevel">Log level</label>
+    <select id="logLevel" name="logLevel" {{if .LogEnv}}disabled{{end}}>
+      <option value="error" {{if eq .Config.LogLevel "error"}}selected{{end}}>Errors only</option>
+      <option value="warn" {{if eq .Config.LogLevel "warn"}}selected{{end}}>Warnings</option>
+      <option value="info" {{if eq .Config.LogLevel "info"}}selected{{end}}>Information</option>
+      <option value="debug" {{if eq .Config.LogLevel "debug"}}selected{{end}}>Debugging</option>
+    </select>
+    <div class="check">
+      <input type="checkbox" id="updateCheck" name="updateCheck" {{if .Config.UpdateCheck}}checked{{end}}>
+      <label for="updateCheck">Check GitHub for new versions <span class="hint">reports only; never installs</span></label>
+    </div>
+    <button type="submit">Save Settings</button>
+  </form>
+</section>
+<section class="card" aria-labelledby="conn-h">
+  <h2 id="conn-h">Connection</h2>
+  <form method="post" action="/admin/settings">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/settings"><input type="hidden" name="section" value="access">
+    {{template "access-fields" .AccessData}}
+    <button type="submit">Save Connection</button>
+  </form>
+</section>
+{{end}}
+{{end}}

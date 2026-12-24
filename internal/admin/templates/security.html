@@ -1,0 +1,96 @@
+{{define "content"}}
+{{with .P}}
+<section class="card" aria-labelledby="pw-h">
+  <h2 id="pw-h">Admin password</h2>
+  <p class="hint">Last changed {{date .PwChanged}}. Changing it signs out every other admin session.</p>
+  <form method="post" action="/admin/security/password">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/security">
+    <label for="current">Current password</label>
+    <input id="current" name="current" type="password" required autocomplete="current-password">
+    <label for="password">New password <span class="hint">at least {{.MinLength}} characters</span></label>
+    <input id="password" name="password" type="password" required autocomplete="new-password" minlength="{{.MinLength}}">
+    <label for="confirm">New password again</label>
+    <input id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="{{.MinLength}}">
+    <button type="submit">Change Password</button>
+  </form>
+</section>
+<section class="card" aria-labelledby="totp-h">
+  <h2 id="totp-h">Authenticator</h2>
+  {{if .NewTOTP}}
+  <p>Add this to your authenticator app, then enter the code it shows. The old authenticator keeps working until you confirm.</p>
+  <div class="qr-wrap">{{.NewTOTP}}</div>
+  <p><span class="label">Key</span> <code class="secret" data-copy>{{.NewSecret}}</code></p>
+  <form method="post" action="/admin/security/totp">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/security">
+    <label for="code">Code from the new entry</label>
+    <input id="code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" maxlength="7" autofocus>
+    <button type="submit">Use This Authenticator</button>
+  </form>
+  {{else}}
+  <p>An authenticator code is needed at every sign-in. Replacing it signs out every other admin session.</p>
+  <form method="post" action="/admin/security/totp/new">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/security">
+    <label for="totp-current">Current password</label>
+    <input id="totp-current" name="current" type="password" required autocomplete="current-password">
+    <label for="totp-code">Current authenticator code <span class="hint">a new one, not the one you signed in with; or a recovery code</span></label>
+    <input id="totp-code" name="code" required autocomplete="one-time-code" spellcheck="false" maxlength="24">
+    <button type="submit" class="secondary">Set Up a New Authenticator</button>
+  </form>
+  {{end}}
+</section>
+<section class="card" aria-labelledby="rc-h">
+  <h2 id="rc-h">Recovery codes</h2>
+  {{if .NewCodes}}
+  <p><strong>Your new recovery codes are shown only now.</strong> The old ones no longer work.</p>
+  <ul class="codes" aria-label="Recovery codes">{{range .NewCodes}}<li><code>{{.}}</code></li>{{end}}</ul>
+  <p><button type="button" class="secondary" data-copy-list=".codes">Copy Codes</button></p>
+  {{else}}
+  <p>{{.RecoveryLeft}} unused recovery code{{if ne .RecoveryLeft 1}}s{{end}} left.</p>
+  <form method="post" action="/admin/security/recovery">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/security">
+    <label for="rc-current">Current password</label>
+    <input id="rc-current" name="current" type="password" required autocomplete="current-password">
+    <label for="rc-code">Current authenticator code <span class="hint">a new one, not the one you signed in with; or a recovery code</span></label>
+    <input id="rc-code" name="code" required autocomplete="one-time-code" spellcheck="false" maxlength="24">
+    <button type="submit" class="secondary">Make New Recovery Codes</button>
+  </form>
+  {{end}}
+</section>
+<section class="card" aria-labelledby="ses-h">
+  <h2 id="ses-h">Admin sessions</h2>
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Signed in</th><th scope="col">Address</th><th scope="col">Browser</th><th scope="col">Expires</th></tr></thead>
+    <tbody>{{range .Sessions}}<tr><td>{{date .Created}}{{if .Current}} <span class="tag">This browser</span>{{end}}</td><td>{{.IP}}</td><td class="wrap">{{.Agent}}</td><td>{{date .Expires}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  <form method="post" action="/admin/security/signout">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/security">
+    <button type="submit" class="secondary">Sign Out Everywhere Else</button>
+  </form>
+</section>
+<section class="card" aria-labelledby="net-h">
+  <h2 id="net-h">Networks allowed to reach the admin pages</h2>
+  <p class="hint">The API is reachable from anywhere the server is; only /admin is limited. You're connecting from {{.ClientAddress}}.</p>
+  {{if .NetworksEnv}}<p class="hint">Set by the environment variable SAKER_SYNC_ADMIN_NETWORKS, so it can't be changed here.</p>{{end}}
+  {{if .Container}}<p class="hint">Saker Sync runs in a container, so these pages answer only loopback until the environment variable SAKER_SYNC_ADMIN_NETWORKS lists your network. Set it and recreate the container.</p>{{end}}
+  <form method="post" action="/admin/security/networks">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/security">
+    <label for="networks">Networks <span class="hint">one address or network per line; “local” means this machine and its own home or office network (not container or VM networks)</span></label>
+    <textarea id="networks" name="networks" rows="6" spellcheck="false" {{if .NetworksEnv}}disabled{{end}}>{{.Networks}}</textarea>
+    <button type="submit" {{if .NetworksEnv}}disabled{{end}}>Save Networks</button>
+  </form>
+</section>
+<section class="card" aria-labelledby="log-h">
+  <h2 id="log-h">Sign-in log</h2>
+  {{if .SignIns}}
+  <div class="table-wrap">
+  <table>
+    <thead><tr><th scope="col">Time</th><th scope="col">What</th><th scope="col">Address</th><th scope="col">Username</th><th scope="col">Result</th></tr></thead>
+    <tbody>{{range .SignIns}}<tr><td>{{date .Time}}</td><td>{{.Kind}}</td><td>{{.IP}}</td><td>{{.Username}}</td><td>{{.Result}}</td></tr>{{end}}</tbody>
+  </table>
+  </div>
+  {{else}}<p>No sign-ins yet.</p>{{end}}
+</section>
+{{end}}
+{{end}}

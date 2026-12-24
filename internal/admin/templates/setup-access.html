@@ -1,0 +1,9 @@
+{{define "content"}}
+<ol class="steps" aria-label="Setup steps"><li>Setup code</li><li>Admin</li><li aria-current="step">Connection</li><li>First invite</li></ol>
+<p class="lead">How will your devices reach this server?</p>
+<form method="post" action="/admin/setup/access" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="/admin/setup/access">
+  {{template "access-fields" .P}}
+  <button type="submit">Continue</button>
+</form>
+{{end}}

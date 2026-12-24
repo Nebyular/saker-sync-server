@@ -1,0 +1,45 @@
+# Saker Sync Server with Docker Compose. From this folder:
+#   docker compose up -d
+#   docker compose logs saker-sync     # shows the one-time setup code
+# Then open https://<this machine>:8443/admin/setup from your own network.
+services:
+  saker-sync:
+    image: saker-sync:latest
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    container_name: saker-sync
+    restart: unless-stopped
+    ports:
+      # IPv4 only: Docker then keeps each client's real address (with an IPv6
+      # mapping, docker-proxy would make internet clients look like they come
+      # from the private bridge network, which the admin check trusts).
+      - "0.0.0.0:8443:8443"
+      # For Let's Encrypt with the http-01 challenge, also map port 80 and set
+      # SAKER_SYNC_HTTP_ADDR=:8080 (TLS-ALPN on port 443 works without it):
+      # - "0.0.0.0:80:8080"
+    volumes:
+      - saker-sync-data:/data
+    environment:
+      # Optional overrides (spec section 10.3); the setup web app writes the rest.
+      # SAKER_SYNC_TLS: acme
+      # SAKER_SYNC_DOMAIN: sync.example.com
+      # Required for the admin pages: the network you manage the server from.
+      # In a container they answer only loopback until this is set.
+      SAKER_SYNC_ADMIN_NETWORKS: "192.168.1.0/24"   # change to your home network
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    user: "65532:65532"
+    # Docker keeps logs without a limit unless told otherwise.
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    tmpfs:
+      - /tmp:size=16m,mode=1777
+
+volumes:
+  saker-sync-data:

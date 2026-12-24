@@ -1,0 +1,13 @@
+{{define "content"}}
+{{if .P.Setup}}<ol class="steps" aria-label="Setup steps"><li>Setup code</li><li>Admin</li><li>Connection</li><li aria-current="step">First invite</li></ol>{{end}}
+<p class="lead">In Saker, open Settings › Sync and enter the server address and the invite code{{if .P.Note}} for {{.P.Note}}{{end}}. The code works once, until {{date .P.Expires}}, and <strong>is shown only now</strong>.</p>
+<div class="invite card">
+  <div class="qr-wrap">{{.P.QR}}</div>
+  <dl>
+    <dt>Server address</dt><dd><code data-copy>{{.P.Server}}</code></dd>
+    <dt>Invite code</dt><dd><code class="big" data-copy>{{.P.Code}}</code></dd>
+    {{if .P.Pin}}<dt>Certificate fingerprint (SHA-256 of the public key)</dt><dd><code class="small" data-copy>{{.P.Pin}}</code> <span class="hint">Saker shows this when it first connects. Check that it matches.</span></dd>{{end}}
+  </dl>
+</div>
+<p>{{if .P.Setup}}<a class="button" href="/admin">Finish Setup</a>{{else}}<a class="button" href="/admin/invites">Done</a>{{end}}</p>
+{{end}}

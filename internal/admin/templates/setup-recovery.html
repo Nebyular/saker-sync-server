@@ -1,0 +1,7 @@
+{{define "content"}}
+<ol class="steps" aria-label="Setup steps"><li>Setup code</li><li aria-current="step">Admin</li><li>Connection</li><li>First invite</li></ol>
+<p class="lead">These recovery codes let you sign in if you lose your authenticator. Each works once. <strong>They're shown only now.</strong> Keep them somewhere safe, such as your password manager.</p>
+<ul class="codes" aria-label="Recovery codes">{{range .P.Codes}}<li><code>{{.}}</code></li>{{end}}</ul>
+<p><button type="button" class="secondary" data-copy-list=".codes">Copy Codes</button></p>
+<p><a class="button" href="/admin/setup/access">I've Saved Them, Continue</a></p>
+{{end}}

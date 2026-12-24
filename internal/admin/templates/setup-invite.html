@@ -1,0 +1,10 @@
+{{define "content"}}
+<ol class="steps" aria-label="Setup steps"><li>Setup code</li><li>Admin</li><li>Connection</li><li aria-current="step">First invite</li></ol>
+<p class="lead">Create an invite for your first device. Saker on that device asks for the server address and the code, or you can scan the QR code.</p>
+<form method="post" action="/admin/setup/invite" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="/admin/setup/invite">
+  {{template "invite-fields" .}}
+  <button type="submit">Create Invite</button>
+</form>
+<p><a href="/admin">Skip for now</a></p>
+{{end}}

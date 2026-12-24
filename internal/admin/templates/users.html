@@ -1,0 +1,38 @@
+{{define "content"}}
+<p class="lead">Each user's data is encrypted with their own passphrase. You can lock or delete an account, but not read or reset its data.</p>
+{{if .P}}
+<div class="table-wrap">
+<table>
+  <caption class="visually-hidden">Users</caption>
+  <thead><tr><th scope="col">User</th><th scope="col">Storage</th><th scope="col">Devices</th><th scope="col">Last seen</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {{range .P}}
+  <tr>
+    <th scope="row">{{.Username}}</th>
+    <td>{{bytes .Bytes}} <span class="hint">({{.Records}} records)</span></td>
+    <td>{{.Devices}}</td>
+    <td><time datetime="{{iso .LastSeen}}">{{ago .LastSeen}}</time></td>
+    <td>{{if .Locked}}<span class="tag warn">Locked</span>{{else}}<span class="tag">Active</span>{{end}}</td>
+    <td class="actions">
+      <form method="post" action="/admin/users/{{.ID}}/{{if .Locked}}unlock{{else}}lock{{end}}">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/users">
+        <button type="submit" class="secondary">{{if .Locked}}Unlock{{else}}Lock{{end}}<span class="visually-hidden"> {{.Username}}</span></button>
+      </form>
+      <details>
+        <summary>Delete<span class="visually-hidden"> {{.Username}}</span></summary>
+        <form method="post" action="/admin/users/{{.ID}}/delete" class="danger-zone">
+          <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/users">
+          <p>This deletes {{.Username}}'s account, devices and all synced data on this server. It can't be undone.</p>
+          <label for="confirm-{{.ID}}">Type <strong>{{.Username}}</strong> to confirm</label>
+          <input id="confirm-{{.ID}}" name="confirm" required autocomplete="off" spellcheck="false" data-confirm="{{.Username}}">
+          <button type="submit" class="danger" data-confirm-button>Delete Account</button>
+        </form>
+      </details>
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}<p>No users yet. <a href="/admin/invites">Create an invite</a> for your first device.</p>{{end}}
+{{end}}

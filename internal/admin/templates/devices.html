@@ -1,0 +1,24 @@
+{{define "content"}}
+<p class="lead">Removing a device signs it out. It keeps the data it already has; to stop it reading new data, the user should change their passphrase in Saker.</p>
+{{if .P}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Device</th><th scope="col">User</th><th scope="col">Platform</th><th scope="col">Added</th><th scope="col">Last seen</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {{range .P}}
+  <tr>
+    <th scope="row">{{.Name}}</th><td>{{.Username}}</td><td>{{.Platform}}</td><td>{{date .Created}}</td>
+    <td><time datetime="{{iso .LastSeen}}">{{ago .LastSeen}}</time></td>
+    <td class="actions">
+      <form method="post" action="/admin/devices/{{.ID}}/remove">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/devices">
+        <button type="submit" class="secondary">Remove<span class="visually-hidden"> {{.Name}}</span></button>
+      </form>
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}<p>No devices are signed in.</p>{{end}}
+{{end}}

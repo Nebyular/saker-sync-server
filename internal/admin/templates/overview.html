@@ -1,0 +1,54 @@
+{{define "content"}}
+{{with .P}}
+{{if .Warnings}}
+<section class="warnings" aria-labelledby="warn-h">
+  <h2 id="warn-h">Needs attention</h2>
+  <ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul>
+</section>
+{{end}}
+<div class="grid">
+<section class="card" aria-labelledby="addr-h">
+  <h2 id="addr-h">Server address</h2>
+  <ul class="plain">{{range .Addresses}}<li><code data-copy>{{.}}</code></li>{{end}}</ul>
+  <p class="hint">Devices sign up with an invite. <a href="/admin/invites">Create an invite</a>.</p>
+</section>
+<section class="card" aria-labelledby="ver-h">
+  <h2 id="ver-h">Version</h2>
+  <p>Saker Sync Server {{.Version}}</p>
+  {{if .UpdateCheck}}
+    {{if .Update.Newer}}<p class="notice">Version {{.Update.Latest}} is available.{{if .Update.URL}} <a href="{{.Update.URL}}" rel="noreferrer noopener">Release notes and downloads</a>.{{end}} Saker Sync never updates itself; see “Upgrades” in the guide (docs/guide.md).</p>
+    {{else if .Update.Error}}<p class="hint">Couldn't check for updates: {{.Update.Error}}.</p>
+    {{else if .Update.Latest}}<p class="hint">Up to date (checked {{ago .Update.Checked}}).</p>
+    {{else}}<p class="hint">Checking for updates…</p>{{end}}
+  {{else}}<p class="hint">Update checks are off (Settings).</p>{{end}}
+</section>
+<section class="card" aria-labelledby="cert-h">
+  <h2 id="cert-h">Certificate</h2>
+  {{if .Cert.Unavailable}}<p>{{.Cert.Unavailable}}</p>{{else}}
+  <dl>
+    <dt>Kind</dt><dd>{{if .Cert.SelfSigned}}Self-signed{{else}}Issued by a certificate authority{{end}}</dd>
+    <dt>Names</dt><dd>{{join .Cert.Names ", "}}</dd>
+    <dt>Expires</dt><dd>{{date .Cert.NotAfter}} (in {{.CertDays}} days){{if .Cert.SelfSigned}}; renewed automatically with the same key{{end}}</dd>
+    <dt>Public key fingerprint (SHA-256)</dt><dd><code class="small" data-copy>{{.Cert.SPKISHA256}}</code></dd>
+  </dl>{{end}}
+</section>
+<section class="card" aria-labelledby="store-h">
+  <h2 id="store-h">Storage</h2>
+  <dl>
+    <dt>Users</dt><dd>{{.Totals.Accounts}}</dd>
+    <dt>Devices</dt><dd>{{.Totals.Devices}}</dd>
+    <dt>Records</dt><dd>{{.Totals.Records}} ({{bytes .Totals.Bytes}} counted against quotas)</dd>
+    <dt>Database file</dt><dd>{{bytes .DBBytes}}</dd>
+  </dl>
+</section>
+<section class="card" aria-labelledby="bak-h">
+  <h2 id="bak-h">Backups</h2>
+  <dl>
+    <dt>Last backup</dt><dd>{{if .Backup.Last.IsZero}}None yet{{else}}{{date .Backup.Last}} ({{ago .Backup.Last}}){{end}}</dd>
+    <dt>Automatic</dt><dd>{{.Schedule}}</dd>
+  </dl>
+  <p><a href="/admin/backups">Manage backups</a></p>
+</section>
+</div>
+{{end}}
+{{end}}

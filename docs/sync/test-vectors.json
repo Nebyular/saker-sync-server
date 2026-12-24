@@ -1,0 +1,290 @@
+{
+  "spec": "docs/sync/saker-sync-v1.md",
+  "notes": [
+    "Fixed nonces and salts are for these vectors only. Real clients MUST use random ones.",
+    "stretched = Argon2id(UTF-8(NFC(passphrase)), salt, memory, iterations, parallelism, 32); masterKey and authKey are HKDF-SHA256 with an empty salt.",
+    "passphraseNfcUtf8Hex is the exact Argon2id input. The 'nfc' case's passphrase is typed with a combining accent (e + U+0301); NFC turns it into U+00E9.",
+    "Ciphertexts include the 16-byte GCM tag at the end. The bundle, record and tombstone plaintexts are the exact UTF-8 bytes encrypted.",
+    "The bundle's revision is inside its plaintext and equals the revision stored beside it. A tombstone is a deletion's payload, sealed with the record's key and AAD.",
+    "Record ids: base32 (RFC 4648 alphabet) of the HMAC, lower case, no padding, first 26 characters.",
+    "HLC stamps compare as strings. A local change at time now: if now is later than last's millisecond, (now, 0); otherwise (last's millisecond, counter + 1); a counter past 9999 moves to the next millisecond. On receiving, last = max(last, received) first.",
+    "URL normalisation: scheme and host lower case, default port removed, fragment removed, an empty path becomes '/', path and query otherwise unchanged."
+  ],
+  "kdf": [
+    {
+      "name": "default parameters",
+      "passphrase": "correct horse battery staple",
+      "passphraseNfcUtf8Hex": "636f727265637420686f727365206261747465727920737461706c65",
+      "saltBase64": "AAECAwQFBgcICQoLDA0ODw==",
+      "memoryKiB": 65536,
+      "iterations": 3,
+      "parallelism": 1,
+      "stretchedHex": "0d1a3c6523c8f06e4e0af9c515aa5b5448cfebd6838f2d52c3d8b6ef8ddc3c2e",
+      "masterKeyHex": "1346d27d0bd658724460ddcb0081de7e6db3e5428c37f2c638f0a68057738402",
+      "authKeyHex": "e6a5d86f1d4e2bc5655ffb5ca7846395db7192b87c43f7964a41d07054e38253",
+      "authKeyBase64": "5qXYbx1OK8VlX/tcp4Rjldtxkrh8Q/eWSkHQcFTjglM="
+    },
+    {
+      "name": "nfc",
+      "passphrase": "Café au lait, s'il vous plaît",
+      "passphraseNfcUtf8Hex": "436166c3a9206175206c6169742c207327696c20766f757320706c61c3ae74",
+      "saltBase64": "EBESExQVFhcYGRobHB0eHw==",
+      "memoryKiB": 65536,
+      "iterations": 3,
+      "parallelism": 1,
+      "stretchedHex": "806eb65b70ca8c5725fe4c23fc815f7a62e737297dff8db8e7870a7da89a96c1",
+      "masterKeyHex": "349e99eca9e7c5caa5516c74f1724c55ad6a93bb2092af017f1c4f6061640546",
+      "authKeyHex": "bffc440f645a975d470d4b97121f11aeae302d043f61391ed43a41f9a9bc934a",
+      "authKeyBase64": "v/xED2Ral11HDUuXEh8Rrq4wLQQ/YTke1DpB+am8k0o="
+    },
+    {
+      "name": "stronger parameters",
+      "passphrase": "twelve chars",
+      "passphraseNfcUtf8Hex": "7477656c7665206368617273",
+      "saltBase64": "ICEiIyQlJicoKSorLC0uLw==",
+      "memoryKiB": 98304,
+      "iterations": 4,
+      "parallelism": 1,
+      "stretchedHex": "046a1ea215f1b04526613d6f46bd4011a86cc0628211f2461aac8dab2d1d75e0",
+      "masterKeyHex": "87a364bed89c0c9d159dd719a310667a70e713e4c5c987fad114cb0541512560",
+      "authKeyHex": "9ad8f3ae0a4e37d607a75f634d5760f2814f29cb4b16fda7e8f308fc2e70dbd9",
+      "authKeyBase64": "mtjzrgpON9YHp19jTVdg8oFPKctLFv2n6PMI/C5w29k="
+    }
+  ],
+  "bundle": {
+    "masterKeyHex": "1346d27d0bd658724460ddcb0081de7e6db3e5428c37f2c638f0a68057738402",
+    "nonceBase64": "oKGio6Slpqeoqaqr",
+    "aad": "saker-sync v1 bundle",
+    "plaintext": "{\"revision\":1,\"spaces\":{\"8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b\":{\"dataKey\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"idKey\":\"gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=\"}},\"v\":1}",
+    "ciphertextBase64": "j4g2TSYGLkaKCkLrTVCQKyX79r8z8WO2l6Hbw/5TMdM763324yYCOQpw49EFIKO1h6hYpOhQUjr8X4Pe3/O3Q5M60fjvA9IpxrjXjMFQc2ZmV8CMsyzM/9RjBEh6nkfUOon7a1gBAdcFUcHuOMbfnDDRsUrWlIOxbGxhaA6SWNR9V9Q5TKqKVLfHvscGFPS2ZpUoxj6jbzUQDWvOtmDJ3XerwK7k4yLM8zlMg76un+Ekix2Oy0yGiey5aZRmW2LWF7eqsx/I42U="
+  },
+  "record": {
+    "dataKeyBase64": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=",
+    "space": "8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b",
+    "collection": "favourites",
+    "id": "3f2a1b0c-4d5e-4f60-8172-93a4b5c6d7e8",
+    "aad": "saker-sync v1|8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b|favourites|3f2a1b0c-4d5e-4f60-8172-93a4b5c6d7e8",
+    "nonceBase64": "wMHCw8TFxsfIycrL",
+    "plaintext": "{\"v\":1,\"changed\":\"1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\"title\":\"WebKit\",\"url\":\"https://webkit.org/\",\"folder\":\"Development/Web\",\"position\":\"a0V\"}",
+    "ciphertextBase64": "JGZG7ECrEckX0UVYzMbG76XXb2boGxsxyYQDXBhKSmu0BmO33MIl39tRQHB/EHFWW+JlAWBLQ2WP0EYVxDiEYGmevmbyYBUVxCvIXOBKtki7vauNyEhJGQ73+Ahdq4hty4n7xGMFV/X6pZG6gmMxWAc2DRC4rwg5tg1PJPUtZ+8yReV8UZByxBj1hp5usOhNZA7nN3BHknL0RS4TzoUZ7MZyJOLXekiEsx/m8nEV6gMW2yyW"
+  },
+  "tombstone": {
+    "dataKeyBase64": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=",
+    "space": "8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b",
+    "collection": "favourites",
+    "id": "3f2a1b0c-4d5e-4f60-8172-93a4b5c6d7e8",
+    "aad": "saker-sync v1|8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b|favourites|3f2a1b0c-4d5e-4f60-8172-93a4b5c6d7e8",
+    "nonceBase64": "0NHS09TV1tfY2drb",
+    "plaintext": "{\"v\":1,\"changed\":\"1765595800000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\"deleted\":true}",
+    "ciphertextBase64": "pO6g9cxmyXGSI0vhxyiBWJaD7YFyFA/S6XqyfLd+9lZUqAgbaNoXhMSuZp3HMUPAUJDNKd7vXy4c1GCCkmHua/i6OvRRpj5RItUW/+CMgpqaiSAl9dAKChE1/lm72j2bwddOqPEmf9tGMA=="
+  },
+  "recordIds": [
+    {
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=",
+      "collection": "readingList",
+      "naturalKey": "https://webkit.org/blog/",
+      "hmacMessage": "readingList\nhttps://webkit.org/blog/",
+      "hmacHex": "0eb630d5de9719d62960f6f2e9ba50c64a34801ff2d4f9c1e2ad7b4dc7212dfd",
+      "recordId": "b23dbvo6s4m5mkla63zotosqyz"
+    },
+    {
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=",
+      "collection": "settings",
+      "naturalKey": "search.provider",
+      "hmacMessage": "settings\nsearch.provider",
+      "hmacHex": "5c0ec8872409eff2fc1ec197539356a551e7ebc61650abeb9f3387daed727045",
+      "recordId": "lqhmrbzebhx7f7a6yglvhe2wuv"
+    },
+    {
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=",
+      "collection": "settings",
+      "naturalKey": "history-clear",
+      "hmacMessage": "settings\nhistory-clear",
+      "hmacHex": "00301329c6e4b82af3298f7f5a5f21b4dd9b61b86facd4a26cc0dd551a558fb2",
+      "recordId": "aaybgkog4s4cv4zjr57vuxzbwt"
+    },
+    {
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=",
+      "collection": "extensions",
+      "naturalKey": "firefox:{d634138d-c276-4fc8-924b-40a0ea21d284}",
+      "hmacMessage": "extensions\nfirefox:{d634138d-c276-4fc8-924b-40a0ea21d284}",
+      "hmacHex": "01a52d4f7857a416776cc00f1500adf345a957cde64f343ad29f9e4224c294fc",
+      "recordId": "agss2t3yk6sbm53myahrkafn6n"
+    },
+    {
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=",
+      "collection": "extensions",
+      "naturalKey": "safari:com.example.SafariExtension",
+      "hmacMessage": "extensions\nsafari:com.example.SafariExtension",
+      "hmacHex": "6f3581894b8baab8b20003aee7b73e507777e2448cb56bafba2b2bd90edb21d4",
+      "recordId": "n42ydcklrovlrmqaaoxopnz6kb"
+    },
+    {
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=",
+      "collection": "profile",
+      "naturalKey": "profile",
+      "hmacMessage": "profile\nprofile",
+      "hmacHex": "a40fe5cd96571eb911912704d246eafba55543ff292a9396fdd84e138a8cce20",
+      "recordId": "uqh6ltmwk4plsemre4cnerxk7o"
+    },
+    {
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=",
+      "collection": "tabs",
+      "naturalKey": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "hmacMessage": "tabs\nd3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "hmacHex": "a745782e5cab9c5b46924745b051d4c6336fbd065435dc0b976825657febde3f",
+      "recordId": "u5cxqls4voofwrusi5c3auouyy"
+    }
+  ],
+  "hlc": {
+    "format": [
+      {
+        "millis": 1765595700000,
+        "counter": 0,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "stamp": "1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      {
+        "millis": 1765595700000,
+        "counter": 17,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "stamp": "1765595700000-0017-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      {
+        "millis": 946684800000,
+        "counter": 9999,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "stamp": "0946684800000-9999-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      {
+        "millis": 1,
+        "counter": 1,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "stamp": "0000000000001-0001-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      }
+    ],
+    "compare": [
+      {
+        "a": "1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "b": "1765595700001-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "result": -1
+      },
+      {
+        "a": "1765595700000-0002-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "b": "1765595700000-0010-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "result": -1
+      },
+      {
+        "a": "1765595700000-0001-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "b": "1765595700000-0001-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "result": -1
+      },
+      {
+        "a": "1765595700000-0001-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "b": "1765595700000-0001-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "result": 0
+      },
+      {
+        "a": "0999999999999-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "b": "1000000000000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "result": -1
+      },
+      {
+        "a": "1765595700000-9999-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "b": "1765595700001-0000-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "result": -1
+      }
+    ],
+    "tick": [
+      {
+        "last": "1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "nowMillis": 1765595700500,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "next": "1765595700500-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      {
+        "last": "1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "nowMillis": 1765595700000,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "next": "1765595700000-0001-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      {
+        "last": "1765595700000-0003-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "nowMillis": 1765595600000,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "next": "1765595700000-0004-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      {
+        "last": "1765595700000-9999-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "nowMillis": 1765595700000,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "next": "1765595700001-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      {
+        "last": "1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "received": "1765595900000-0004-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "nowMillis": 1765595800000,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "next": "1765595900000-0005-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      },
+      {
+        "last": "1765595700000-0005-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "received": "1765595600000-0000-0a1b2c3d-4e5f-4a6b-8c7d-9e0f1a2b3c4d",
+        "nowMillis": 1765595700000,
+        "device": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "next": "1765595700000-0006-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d"
+      }
+    ]
+  },
+  "urlNormalisation": [
+    {
+      "input": "HTTPS://WebKit.ORG/",
+      "normalised": "https://webkit.org/"
+    },
+    {
+      "input": "https://webkit.org",
+      "normalised": "https://webkit.org/"
+    },
+    {
+      "input": "https://Example.COM:443/Path/Page.html?Q=Upper#Section",
+      "normalised": "https://example.com/Path/Page.html?Q=Upper"
+    },
+    {
+      "input": "http://example.com:80",
+      "normalised": "http://example.com/"
+    },
+    {
+      "input": "http://example.com:8080/a#",
+      "normalised": "http://example.com:8080/a"
+    },
+    {
+      "input": "https://example.com:80/",
+      "normalised": "https://example.com:80/"
+    },
+    {
+      "input": "https://example.com?q=1",
+      "normalised": "https://example.com/?q=1"
+    },
+    {
+      "input": "https://example.com/a%20b?x=%2F&y=1#top",
+      "normalised": "https://example.com/a%20b?x=%2F&y=1"
+    },
+    {
+      "input": "https://[2001:DB8::1]:443/x",
+      "normalised": "https://[2001:db8::1]/x"
+    },
+    {
+      "input": "https://[2001:db8::1]:8443",
+      "normalised": "https://[2001:db8::1]:8443/"
+    },
+    {
+      "input": "https://xn--bcher-kva.example/",
+      "normalised": "https://xn--bcher-kva.example/"
+    }
+  ],
+  "encoding": {
+    "hex": "lower-case hex",
+    "base64": "standard alphabet with padding (RFC 4648 section 4)"
+  },
+  "generatedBy": "go run ./cmd/vectors (saker-sync-server)"
+}

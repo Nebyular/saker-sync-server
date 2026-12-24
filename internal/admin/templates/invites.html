@@ -1,0 +1,32 @@
+{{define "content"}}
+<section class="card" aria-labelledby="new-h">
+  <h2 id="new-h">New invite</h2>
+  <form method="post" action="/admin/invites">
+    <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="back" value="/admin/invites">
+    {{template "invite-fields" .}}
+    <button type="submit">Create Invite</button>
+  </form>
+</section>
+<h2>Invites</h2>
+{{if .P.Invites}}
+<div class="table-wrap">
+<table>
+  <thead><tr><th scope="col">Note</th><th scope="col">Created</th><th scope="col">Expires</th><th scope="col">Status</th><th scope="col"><span class="visually-hidden">Actions</span></th></tr></thead>
+  <tbody>
+  {{range .P.Invites}}
+  <tr>
+    <th scope="row">{{if .Note}}{{.Note}}{{else}}<span class="hint">No note</span>{{end}}</th>
+    <td>{{date .Created}}</td><td>{{date .Expires}}</td><td>{{.Status}}</td>
+    <td class="actions">{{if .Active}}
+      <form method="post" action="/admin/invites/{{.ID}}/revoke">
+        <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/invites">
+        <button type="submit" class="secondary">Revoke</button>
+      </form>{{end}}
+    </td>
+  </tr>
+  {{end}}
+  </tbody>
+</table>
+</div>
+{{else}}<p>No invites yet.</p>{{end}}
+{{end}}

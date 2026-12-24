@@ -1,0 +1,23 @@
+{{define "content"}}
+<ol class="steps" aria-label="Setup steps"><li>Setup code</li><li aria-current="step">Admin</li><li>Connection</li><li>First invite</li></ol>
+<p class="lead">Create the admin who manages this server. The admin can't read anyone's synced data: it's encrypted with each user's passphrase.</p>
+<form method="post" action="/admin/setup/admin" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="username">Admin username</label>
+  <input id="username" name="username" required autocomplete="username" spellcheck="false" value="{{.P.Username}}" maxlength="64">
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" required autocomplete="new-password" minlength="{{.P.MinLength}}" aria-describedby="pw-hint">
+  <p class="hint" id="pw-hint">At least {{.P.MinLength}} characters. A passphrase of several words is easiest.</p>
+  <label for="confirm">Password again</label>
+  <input id="confirm" name="confirm" type="password" required autocomplete="new-password" minlength="{{.P.MinLength}}">
+  <fieldset>
+    <legend>Authenticator</legend>
+    <p>Scan this with an authenticator app (such as Passwords on Mac and iPhone, 1Password or Microsoft Authenticator), or type the key.</p>
+    <div class="qr-wrap">{{.P.QR}}</div>
+    <p><span class="label">Key</span> <code class="secret" data-copy>{{.P.Secret}}</code></p>
+    <label for="code">Code from the app</label>
+    <input id="code" name="code" required inputmode="numeric" pattern="[0-9 ]{6,7}" autocomplete="one-time-code" maxlength="7">
+  </fieldset>
+  <button type="submit">Create Admin</button>
+</form>
+{{end}}

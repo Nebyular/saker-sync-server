@@ -1,0 +1,12 @@
+{{define "content"}}
+<form method="post" action="/admin/login" class="card narrow">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="username">Username</label>
+  <input id="username" name="username" required autocomplete="username" spellcheck="false" value="{{.P.Username}}" autofocus>
+  <label for="password">Password</label>
+  <input id="password" name="password" type="password" required autocomplete="current-password">
+  <label for="code">Authenticator code <span class="hint">or a recovery code</span></label>
+  <input id="code" name="code" required autocomplete="one-time-code" spellcheck="false" maxlength="24">
+  <button type="submit">Sign In</button>
+</form>
+{{end}}

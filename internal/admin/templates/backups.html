@@ -1,0 +1,44 @@
+{{define "content"}}
+{{with .P}}
+<p class="lead">A backup holds the database and the server secret, encrypted with a passphrase you choose. Users' data inside is still encrypted with their own passphrases. Restore with <code>saker-sync restore &lt;file&gt;</code> while the server is stopped.</p>
+<section class="card" aria-labelledby="dl-h">
+  <h2 id="dl-h">Download a backup</h2>
+  <form method="post" action="/admin/backups/download">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/backups">
+    <label for="passphrase">Backup passphrase <span class="hint">at least {{.MinLength}} characters; needed to restore, and can't be recovered</span></label>
+    <input id="passphrase" name="passphrase" type="password" required minlength="{{.MinLength}}" autocomplete="new-password">
+    <label for="confirm">Passphrase again</label>
+    <input id="confirm" name="confirm" type="password" required minlength="{{.MinLength}}" autocomplete="new-password">
+    <button type="submit">Download Backup</button>
+  </form>
+</section>
+<section class="card" aria-labelledby="auto-h">
+  <h2 id="auto-h">Automatic backups</h2>
+  <dl>
+    <dt>Last backup</dt><dd>{{if .Status.Last.IsZero}}None yet{{else}}{{date .Status.Last}} ({{.Status.LastFile}}){{end}}</dd>
+    {{if .Status.LastError}}<dt>Last error</dt><dd>{{.Status.LastError}}</dd>{{end}}
+  </dl>
+  <form method="post" action="/admin/backups/auto">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/backups">
+    <label for="interval">Every <span class="hint">hours; 0 turns automatic backups off</span></label>
+    <input id="interval" name="interval" type="number" min="0" max="744" value="{{.Interval}}" required>
+    <label for="dir">Folder <span class="hint">full path; preferably another disk</span></label>
+    <input id="dir" name="dir" value="{{.Dir}}" spellcheck="false" required>
+    <label for="keep">Backups to keep</label>
+    <input id="keep" name="keep" type="number" min="1" max="1000" value="{{.Keep}}" required>
+    <label for="auto-pass">Passphrase {{if .HasPassphrase}}<span class="hint">leave empty to keep the current one</span>{{end}}</label>
+    <input id="auto-pass" name="passphrase" type="password" minlength="{{.MinLength}}" autocomplete="new-password" {{if not .HasPassphrase}}aria-describedby="auto-hint"{{end}}>
+    {{if not .HasPassphrase}}<p class="hint" id="auto-hint">Needed to turn automatic backups on.</p>{{end}}
+    <label for="auto-confirm">Passphrase again</label>
+    <input id="auto-confirm" name="confirm" type="password" minlength="{{.MinLength}}" autocomplete="new-password">
+    <button type="submit">Save</button>
+  </form>
+  {{if .HasPassphrase}}
+  <form method="post" action="/admin/backups/now">
+    <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/backups">
+    <button type="submit" class="secondary">Back Up Now</button>
+  </form>
+  {{end}}
+</section>
+{{end}}
+{{end}}

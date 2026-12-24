@@ -1,0 +1,12 @@
+{{define "content"}}
+<ol class="steps" aria-label="Setup steps"><li aria-current="step">Setup code</li><li>Admin</li><li>Connection</li><li>First invite</li></ol>
+<p class="lead">Welcome. To prove this is your server, enter the one-time setup code from the server's log.</p>
+<p class="hint">In Docker: <code>docker logs saker-sync</code>. On Windows: the file <code>logs\saker-sync.log</code> in the data folder, or the window that ran <code>saker-sync.exe install</code>. In a terminal: the line that starts with “Setup code”.</p>
+<p class="hint">Before you type it, check the certificate your browser warned about: its SHA-256 fingerprint should be the one printed above the setup code.</p>
+<form method="post" action="/admin/setup/code" class="card">
+  <input type="hidden" name="csrf" value="{{.CSRF}}">
+  <label for="code">Setup code</label>
+  <input id="code" name="code" required autocomplete="one-time-code" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX" autofocus>
+  <button type="submit">Continue</button>
+</form>
+{{end}}

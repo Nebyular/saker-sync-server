@@ -1,0 +1,42 @@
+{{define "access-fields"}}
+  {{if .EnvTLS}}<p class="hint">The connection mode is set by the environment variable SAKER_SYNC_TLS ({{.Config.TLS}}), so it can't be changed here.</p>{{end}}
+  <fieldset {{if .EnvTLS}}disabled{{end}}>
+    <legend>Connection</legend>
+    <div class="choice">
+      <input type="radio" id="tls-self" name="tls" value="self-signed" {{if eq .Config.TLS "self-signed"}}checked{{end}}>
+      <label for="tls-self">On this network only <span class="hint">Saker Sync makes its own certificate. Each device confirms its fingerprint once. Best for a home network or a VPN.</span></label>
+    </div>
+    <div class="choice">
+      <input type="radio" id="tls-acme" name="tls" value="acme" {{if eq .Config.TLS "acme"}}checked{{end}}>
+      <label for="tls-acme">From the internet, with my domain <span class="hint">Saker Sync gets a free Let's Encrypt certificate. The domain must point at this server, and port 443 must reach it.</span></label>
+    </div>
+    <div class="choice">
+      <input type="radio" id="tls-proxy" name="tls" value="proxy" {{if eq .Config.TLS "proxy"}}checked{{end}}>
+      <label for="tls-proxy">Behind my own reverse proxy <span class="hint">Your proxy (Caddy, nginx, Traefik…) provides HTTPS and forwards to Saker Sync over plain HTTP. Saker Sync then listens on 127.0.0.1 only, unless SAKER_SYNC_ADDR gives another address, and answers only the trusted proxy addresses below, which are required. After the restart, reach these pages through the proxy.</span></label>
+    </div>
+    <div class="choice">
+      <input type="radio" id="tls-files" name="tls" value="files" {{if eq .Config.TLS "files"}}checked{{end}}>
+      <label for="tls-files">With my own certificate files <span class="hint">PEM files you renew yourself; Saker Sync reloads them when they change.</span></label>
+    </div>
+  </fieldset>
+  <label for="domain">Domain name <span class="hint">for Let's Encrypt, or the proxy's public name</span></label>
+  <input id="domain" name="domain" value="{{.Config.Domain}}" placeholder="sync.example.com" spellcheck="false" autocomplete="off" {{if .EnvDomain}}disabled{{end}}>
+  <label for="email">Email for Let's Encrypt <span class="hint">optional; for expiry warnings</span></label>
+  <input id="email" name="email" type="email" value="{{.Config.ACMEMail}}" autocomplete="email">
+  <label for="proxies">Trusted proxy addresses <span class="hint">needed behind a reverse proxy; one per line. Enter 127.0.0.1 if the proxy runs on this machine, otherwise the proxy's own address (for example 172.18.0.2). Private addresses only, no wider than /16; list single addresses where you can, since every host in a listed network may choose the client address it reports.</span></label>
+  <textarea id="proxies" name="proxies" rows="2" spellcheck="false" placeholder="127.0.0.1">{{join .Config.TrustedProxies "\n"}}</textarea>
+  <label for="certFile">Certificate file <span class="hint">full path</span></label>
+  <input id="certFile" name="certFile" value="{{.Config.CertFile}}" spellcheck="false">
+  <label for="keyFile">Private key file <span class="hint">full path</span></label>
+  <input id="keyFile" name="keyFile" value="{{.Config.KeyFile}}" spellcheck="false">
+  <p class="hint">A change of connection takes effect when you restart the listeners (you'll be offered a button). Until then the admin pages stay as they are; afterwards they stay at this address{{if .Host}} ({{.Host}}){{end}}, or behind a reverse proxy at the proxy's.</p>
+{{end}}
+{{define "invite-fields"}}
+  <label for="note">Note <span class="hint">optional, for example “Mum's laptop”</span></label>
+  <input id="note" name="note" maxlength="80">
+  <label for="days">Valid for</label>
+  <select id="days" name="days">
+    <option value="1">1 day</option><option value="3">3 days</option><option value="7" selected>7 days</option>
+    <option value="14">14 days</option><option value="30">30 days</option>
+  </select>
+{{end}}
