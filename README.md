@@ -1,11 +1,11 @@
 # Saker Sync Server
 
 Keep your [Saker](https://github.com/Nebyular/saker-browser) browser in sync across your devices: favourites,
-Reading List, history, open tabs, saved addresses and settings.
+Reading List, history, tabs and tab groups, saved addresses, settings and your list of extensions.
 
 Saker Sync runs on a server you own, such as a home server, a NAS, an old PC or a small cloud machine. Everything is
-encrypted on your devices with your passphrase before it's sent, so the server only ever stores data it can't read.
-Not even the person running the server can see your browsing.
+encrypted on your devices with your passphrase before it's sent, so not even the person running the server can see your
+browsing.
 
 It's one small program with no database to install. One person usually runs it for their own devices and invites
 family or friends.
@@ -68,8 +68,8 @@ because your data is encrypted with it.
 
 ## Using it away from home
 
-The simplest and safest way is to keep the server on your home network and use a VPN, like Tailscale or WireGuard,
-when you're out. If you'd rather reach it directly from the internet, Saker Sync can get its own certificate from
+The simplest and safest way is to keep the server on your home network and connect through a VPN, like Tailscale or
+WireGuard, when you're out. If you'd rather reach it directly from the internet, Saker Sync can get its own certificate from
 Let's Encrypt, or sit behind a reverse proxy you already use. The [guide](docs/guide.md#internet) explains both.
 
 ## Backups
@@ -82,7 +82,8 @@ choose, so keep that passphrase somewhere safe.
 - [Setting it up, step by step](docs/setup.md)
 - [The full guide](docs/guide.md): configuration, backups and restoring, upgrades, the command line, and security
   details.
-- [How Saker Sync works](docs/sync/saker-sync-v1.md): the protocol and encryption.
+- How Saker Sync works: [version 1](docs/sync/saker-sync-v1.md) of the protocol and its encryption, and
+  [what version 2 changes](docs/sync/saker-sync-v2.md).
 - Found a problem? [Open an issue](https://github.com/Nebyular/saker-sync-server/issues). To report a security
   problem privately, use [GitHub's private reporting](https://github.com/Nebyular/saker-sync-server/security/advisories/new).
 

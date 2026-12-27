@@ -390,7 +390,7 @@ func (ad *Admin) fail(w http.ResponseWriter, r *http.Request, err error) {
 		return
 	}
 	if errors.Is(err, store.ErrStaleAuth) {
-		http.Error(w, "The admin password has just been changed. Sign in again.", http.StatusConflict)
+		http.Error(w, "The admin password was just changed. Sign in again.", http.StatusConflict)
 		return
 	}
 	ad.app.Log.Error("admin error", "route", r.Pattern, "err", err)

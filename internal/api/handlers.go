@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/Nebyular/saker-sync-server/internal/config"
@@ -15,15 +14,30 @@ import (
 	"github.com/Nebyular/saker-sync-server/internal/store"
 )
 
-// Protocol versions this server speaks (spec 9).
-var Protocols = []int{1}
+// protocols returns the versions this server speaks (spec v2, 7.2): 1 only
+// while an account still uses it, or while 2 can't be spoken.
+func (h *API) protocols(ctx context.Context) ([]int, error) {
+	if !h.app.SpeaksV2() {
+		return []int{1}, nil
+	}
+	old, err := h.app.Store.HasVersion1(ctx)
+	if err != nil || !old {
+		return []int{2}, err
+	}
+	return []int{1, 2}, nil
+}
 
 func (h *API) info(w http.ResponseWriter, r *http.Request) {
 	c := h.app.Config.Get()
+	protocols, err := h.protocols(r.Context())
+	if err != nil {
+		h.internalError(w, r, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"server":       "saker-sync",
 		"version":      h.app.Version,
-		"protocol":     Protocols,
+		"protocol":     protocols,
 		"registration": c.Registration,
 		"limits":       c.Limits,
 	})
@@ -42,33 +56,46 @@ type sessionResponse struct {
 	Expires string `json:"expires"`
 }
 
-func (h *API) createAccount(w http.ResponseWriter, r *http.Request) {
-	ipKey := h.app.IPKey(r)
+// mayCreateAccount applies the limits on creating accounts and the
+// registration setting. It answers when ok is false.
+func (h *API) mayCreateAccount(w http.ResponseWriter, r *http.Request) (ipKey, netKey string, ok bool) {
+	ipKey, netKey = h.app.IPKey(r), h.app.NetKey(r)
 	if ok, wait := h.app.Limits.AccountsIP.Allow(ipKey); !ok {
 		writeLimited(w, wait)
-		return
+		return "", "", false
 	}
 	// For IPv6 the /48 counts too, so one site can't fill the per-address tables.
-	netKey := h.app.NetKey(r)
 	if netKey != "" {
 		if ok, wait := h.app.Limits.AccountsNet.Allow(netKey); !ok {
 			writeLimited(w, wait)
-			return
+			return "", "", false
 		}
 		if locked, wait := h.app.Limits.InviteNetFail.Locked(netKey); locked {
 			writeLimited(w, wait)
-			return
+			return "", "", false
 		}
 	}
 	if locked, wait := h.app.Limits.InviteFail.Locked(ipKey); locked {
 		writeLimited(w, wait)
+		return "", "", false
+	}
+	if h.app.Config.Get().Registration != config.RegInvite {
+		writeError(w, http.StatusForbidden, "forbidden", "This server isn't taking new accounts.")
+		return "", "", false
+	}
+	return ipKey, netKey, true
+}
+
+func (h *API) createAccount(w http.ResponseWriter, r *http.Request) {
+	ipKey, netKey, ok := h.mayCreateAccount(w, r)
+	if !ok {
+		return
+	}
+	if h.app.SpeaksV2() {
+		writeError(w, http.StatusForbidden, "forbidden", "New accounts need a newer version of Saker.")
 		return
 	}
 	c := h.app.Config.Get()
-	if c.Registration != config.RegInvite {
-		writeError(w, http.StatusForbidden, "forbidden", "This server isn't taking new accounts.")
-		return
-	}
 	body, ok := readBody(w, r, bundleBody)
 	if !ok {
 		return
@@ -115,7 +142,7 @@ func (h *API) createAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	tok := cryptoutil.NewToken()
 	expires := h.app.Now().Add(tokenLifetime)
-	accID, devID, err := h.app.Store.CreateAccount(r.Context(), req.Username, authHash,
+	accID, devID, err := h.app.Store.CreateAccount(r.Context(), 1, req.Username, authHash,
 		store.KDF{Salt: req.KDF.Salt, Memory: req.KDF.Memory, Iterations: req.KDF.Iterations},
 		store.Bundle{Nonce: req.Bundle.Nonce, Ciphertext: req.Bundle.Ciphertext},
 		inviteHash, store.NewDevice{Name: req.DeviceName, Platform: req.Platform, TokenHash: cryptoutil.SHA256(tok), Expires: expires})
@@ -170,53 +197,55 @@ func (h *API) diskOK(w http.ResponseWriter) bool {
 func defaultKDF(k kdfParams) bool { return k.Memory == 65536 && k.Iterations == 3 }
 
 func (h *API) prelogin(w http.ResponseWriter, r *http.Request) {
+	if _, k, ok := h.preloginKDF(w, r, 1); ok {
+		writeJSON(w, http.StatusOK, map[string]any{"kdf": k})
+	}
+}
+
+// preloginKDF reads a prelogin request and returns its username and key
+// parameters. It answers when ok is false.
+func (h *API) preloginKDF(w http.ResponseWriter, r *http.Request, version int) (username string, k kdfJSON, ok bool) {
 	if ok, wait := h.app.Limits.PreloginIP.Allow(h.app.IPKey(r)); !ok {
 		writeLimited(w, wait)
-		return
+		return "", k, false
 	}
 	body, ok := readSmall(w, r)
 	if !ok {
-		return
+		return "", k, false
 	}
 	username, err := decodePrelogin(body)
 	if err != nil {
 		badRequest(w, err)
-		return
+		return "", k, false
 	}
-	acc, err := h.app.Store.AccountByUsername(r.Context(), username)
-	var k kdfJSON
-	switch {
-	case err == nil:
+	acc, ok := h.accountFor(w, r, username, version)
+	if !ok {
+		return "", k, false
+	}
+	k = h.fakeKDF(username, version)
+	if acc != nil {
 		k = kdfJSON{Salt: base64.StdEncoding.EncodeToString(acc.KDF.Salt), Memory: acc.KDF.Memory, Iterations: acc.KDF.Iterations}
-	case errors.Is(err, store.ErrNotFound):
-		k = h.fakeKDF(username)
-	default:
-		h.internalError(w, r, err)
-		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"kdf": k})
+	return username, k, true
 }
 
-// fakeKDF returns made-up but stable parameters for an unknown username, derived
-// from the server secret, so prelogin doesn't reveal which accounts exist.
-// They use the spec's defaults, which is what real accounts almost always have.
-func (h *API) fakeKDF(username string) kdfJSON {
-	salt := cryptoutil.MAC(h.app.Key("prelogin"), strings.ToLower(username))[:kdfSaltBytes]
-	return kdfJSON{Salt: base64.StdEncoding.EncodeToString(salt), Memory: 65536, Iterations: 3}
-}
-
-func (h *API) createSession(w http.ResponseWriter, r *http.Request) {
+// readSignIn applies the sign-in limits and reads the body.
+func (h *API) readSignIn(w http.ResponseWriter, r *http.Request) ([]byte, bool) {
 	if ok, wait := h.app.Limits.SignInIP.Allow(h.app.IPKey(r)); !ok {
 		writeLimited(w, wait)
-		return
+		return nil, false
 	}
 	if netKey := h.app.NetKey(r); netKey != "" {
 		if ok, wait := h.app.Limits.SignInNet.Allow(netKey); !ok {
 			writeLimited(w, wait)
-			return
+			return nil, false
 		}
 	}
-	body, ok := readSmall(w, r)
+	return readSmall(w, r)
+}
+
+func (h *API) createSession(w http.ResponseWriter, r *http.Request) {
+	body, ok := h.readSignIn(w, r)
 	if !ok {
 		return
 	}
@@ -225,17 +254,18 @@ func (h *API) createSession(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err)
 		return
 	}
-	acc, err := h.app.Store.AccountByUsername(r.Context(), req.Username)
-	if err != nil && !errors.Is(err, store.ErrNotFound) {
-		h.internalError(w, r, err)
+	acc, ok := h.accountFor(w, r, req.Username, 1)
+	if !ok || !h.verifyAuthKey(w, r, acc, req.Username, req.AuthKey, "sign-in", nil) {
 		return
 	}
-	if !h.verifyAuthKey(w, r, acc, req.Username, req.AuthKey, "sign-in", nil) {
-		return
-	}
+	h.startSession(w, r, acc, req.DeviceName, req.Platform)
+}
+
+// startSession signs a device in after its credentials were checked.
+func (h *API) startSession(w http.ResponseWriter, r *http.Request, acc *store.Account, name, platform string) {
 	tok := cryptoutil.NewToken()
 	expires := h.app.Now().Add(tokenLifetime)
-	devID, err := h.app.Store.CreateSession(r.Context(), acc.ID, acc.AuthHash, store.NewDevice{Name: req.DeviceName, Platform: req.Platform,
+	devID, err := h.app.Store.CreateSession(r.Context(), acc.ID, acc.AuthHash, store.NewDevice{Name: name, Platform: platform,
 		TokenHash: cryptoutil.SHA256(tok), Expires: expires})
 	if errors.Is(err, store.ErrTooMany) {
 		writeError(w, http.StatusForbidden, "forbidden", fmt.Sprintf("This account already has %d devices. Remove one in Settings › Sync on another device.", store.MaxDevices))
@@ -275,9 +305,8 @@ func (h *API) changePassphrase(w http.ResponseWriter, r *http.Request) {
 	if !h.diskOK(w) {
 		return
 	}
-	acc, err := h.app.Store.AccountByID(r.Context(), se.AccountID)
-	if err != nil {
-		h.internalError(w, r, err)
+	acc, ok := h.ownAccount(w, r, se)
+	if !ok {
 		return
 	}
 	if !h.verifyAuthKey(w, r, acc, acc.Username, req.AuthKey, "passphrase change", se) || !h.accountChange(w, se) {
@@ -288,7 +317,7 @@ func (h *API) changePassphrase(w http.ResponseWriter, r *http.Request) {
 		h.internalError(w, r, err)
 		return
 	}
-	rev, err := h.app.Store.ChangePassphrase(r.Context(), acc.ID, se.DeviceID, acc.AuthHash, newHash,
+	rev, err := h.app.Store.ChangePassphrase(r.Context(), 1, acc.ID, se.DeviceID, acc.AuthHash, newHash,
 		store.KDF{Salt: req.KDF.Salt, Memory: req.KDF.Memory, Iterations: req.KDF.Iterations},
 		store.Bundle{Nonce: req.Bundle.Nonce, Ciphertext: req.Bundle.Ciphertext, Revision: req.Bundle.Revision})
 	if errors.Is(err, store.ErrConflict) {
@@ -313,12 +342,18 @@ func (h *API) deleteAccount(w http.ResponseWriter, r *http.Request) {
 		badRequest(w, err)
 		return
 	}
-	acc, err := h.app.Store.AccountByID(r.Context(), se.AccountID)
-	if err != nil {
-		h.internalError(w, r, err)
+	acc, ok := h.ownAccount(w, r, se)
+	if !ok {
 		return
 	}
-	if !h.verifyAuthKey(w, r, acc, acc.Username, key, "account deletion", se) || !h.accountChange(w, se) {
+	if !h.verifyAuthKey(w, r, acc, acc.Username, key, "account deletion", se) {
+		return
+	}
+	h.finishDeletion(w, r, acc, se)
+}
+
+func (h *API) finishDeletion(w http.ResponseWriter, r *http.Request, acc *store.Account, se *session) {
+	if !h.accountChange(w, se) {
 		return
 	}
 	if err := h.app.Store.DeleteAccount(r.Context(), acc.ID, acc.AuthHash); err != nil {
@@ -541,7 +576,7 @@ func (h *API) postRecords(w http.ResponseWriter, r *http.Request) {
 	recs := make([]store.Record, len(in))
 	for i, x := range in {
 		recs[i] = store.Record{Space: x.Space, Collection: x.Collection, ID: x.ID, Nonce: x.Nonce, Ciphertext: x.Ciphertext,
-			Deleted: x.Deleted, IfCursor: x.IfCursor}
+			Deleted: x.Deleted, IfCursor: x.IfCursor, IfAbsent: x.IfAbsent && se.Version == 2}
 	}
 	cursor, err := h.app.Store.PutRecords(r.Context(), se.AccountID, se.DeviceID, recs, lim.AccountBytes, bundleRev)
 	switch {

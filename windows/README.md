@@ -23,23 +23,11 @@ What `install` does:
 
 1. Copies the program to `C:\Program Files\Saker Sync\saker-sync.exe`, which only
    administrators can change, so the service never runs a file a user could replace.
-2. Creates the data folder (default `C:\ProgramData\SakerSync`) owned by Administrators,
-   with access for SYSTEM, Administrators and `NT SERVICE\SakerSync` only, in one step, before
-   writing anything into it. If the folder already exists with another owner or other access
-   (any user can create folders in ProgramData, so someone could have prepared it to keep a way
-   in), install stops; check the folder, then delete it or install again with `--take-over`.
-   `--take-over` doesn't use anything in that folder, since its server secret, certificate
-   key, configuration or database could have been planted: it first moves the folder aside to
-   `SakerSync.untrusted-<date>-<time>` (if it can't, because a program has something in it
-   open, it stops and changes nothing, so install keeps refusing the folder), then takes
-   ownership of the moved folder and everything in it, limits them to SYSTEM and
-   Administrators, and creates a new, empty data folder. It never follows links: a symbolic
-   link, junction or file with several hard links in the moved folder stops it, leaving the
-   data path empty for the next install. If you know the old folder is genuine, stop the
-   service and copy its contents back yourself. An existing folder is accepted only if nothing in
-   it is a link or belongs to someone else; it and its files then get these permissions. With
-   `--data`, install also refuses a place inside a folder that other users can change, and makes
-   missing parent folders for administrators only. Then it writes the port into `config.json`.
+2. Creates the data folder (default `C:\ProgramData\SakerSync`), then writes the port into
+   `config.json`. The folder is owned by Administrators, and only SYSTEM, Administrators and
+   `NT SERVICE\SakerSync` can use it. These permissions are set in the same step that creates
+   the folder, before anything is written into it. If the folder already exists, see
+   [below](#if-the-data-folder-already-exists).
 3. Registers the service **SakerSync** (“Saker Sync Server”): automatic (delayed) start,
    restart on failure, running as the virtual account `NT SERVICE\SakerSync`, which has no
    password and no rights beyond what is granted to it.
@@ -49,6 +37,29 @@ What `install` does:
    `https://localhost:8443/admin/setup` in your browser. Your browser warns about the
    self-signed certificate the first time: view it, check that its SHA-256 fingerprint is the
    printed one, and continue to the page.
+
+### If the data folder already exists
+
+Any user can create folders in ProgramData, so someone could have prepared this one to keep a
+way in. Install accepts an existing folder only if nothing in it is a link or belongs to someone
+else. The folder and its files then get the permissions above.
+
+If the folder has another owner or gives anyone else access, install stops. Check the folder,
+then delete it or install again with `--take-over`, which:
+
+1. Moves the folder aside to `SakerSync.untrusted-<date>-<time>`. If a program has something in
+   it open, this fails: nothing is changed, and install keeps refusing the folder.
+2. Takes ownership of the moved folder and everything in it, and limits them to SYSTEM and
+   Administrators. It never follows links. If it finds a symbolic link, a junction or a file with
+   several hard links, it stops and leaves the data path empty for the next install.
+3. Creates a new, empty data folder.
+
+Nothing in the old folder is used, because its server secret, certificate key, configuration or
+database could have been planted. If you know the folder is genuine, stop the service and copy
+its contents back yourself.
+
+With `--data`, install also refuses a place inside a folder that other users can change. If
+parent folders are missing, it creates them for administrators only.
 
 ## Logs
 

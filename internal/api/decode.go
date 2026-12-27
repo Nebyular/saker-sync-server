@@ -322,7 +322,7 @@ type recordJSON struct {
 	Nonce      string `json:"nonce"`
 	Ciphertext string `json:"ciphertext"`
 	Deleted    bool   `json:"deleted"`
-	IfCursor   int64  `json:"ifCursor"`
+	IfCursor   *int64 `json:"ifCursor"`
 }
 
 // recordList decodes at most max records, so that a batch of tiny elements
@@ -370,6 +370,7 @@ type recordIn struct {
 	Nonce, Ciphertext     []byte
 	Deleted               bool
 	IfCursor              int64
+	IfAbsent              bool // ifCursor is 0, which means something only in version 2
 }
 
 // decodeRecords checks a POST /v1/records body. Deletions carry an encrypted
@@ -400,10 +401,15 @@ func decodeRecords(data []byte, maxRecords int, maxRecordBytes int) ([]recordIn,
 		if !idRE.MatchString(x.ID) {
 			return nil, 0, invalid("records[%d].id must match [a-z0-9-]{1,64}.", i)
 		}
-		if x.IfCursor < 0 {
+		var ifCursor int64
+		if x.IfCursor != nil {
+			ifCursor = *x.IfCursor
+		}
+		if ifCursor < 0 {
 			return nil, 0, invalid("records[%d].ifCursor must be a cursor.", i)
 		}
-		rec := recordIn{Space: x.Space, Collection: x.Collection, ID: x.ID, Deleted: x.Deleted, IfCursor: x.IfCursor}
+		rec := recordIn{Space: x.Space, Collection: x.Collection, ID: x.ID, Deleted: x.Deleted, IfCursor: ifCursor,
+			IfAbsent: x.IfCursor != nil && ifCursor == 0}
 		if len(x.Ciphertext) > base64.StdEncoding.EncodedLen(maxRecordBytes) {
 			return nil, 0, errRecordTooLarge{i, maxRecordBytes}
 		}

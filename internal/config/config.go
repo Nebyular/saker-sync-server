@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/Nebyular/saker-sync-server/internal/proof"
 )
 
 // TLS modes.
@@ -54,6 +56,10 @@ type Config struct {
 	TrustedProxies []string `json:"trustedProxies,omitempty"` // CIDRs whose X-Forwarded-For is believed
 	// TrustedProxiesUnchecked allows public or wide trusted-proxy networks.
 	TrustedProxiesUnchecked bool `json:"trustedProxiesUnchecked,omitempty"`
+
+	// Addresses are the https addresses devices use in proxy mode, where the server can't see its own certificate
+	// (spec v2, 7.3). Without one it doesn't speak version 2.
+	Addresses []string `json:"addresses,omitempty"`
 
 	MinFreeMiB     int `json:"minFreeMiB"`     // writes are refused when the data disk has less free
 	MaxConnections int `json:"maxConnections"` // open connections at once
@@ -126,6 +132,9 @@ func (c *Config) Validate() error {
 			}
 		}
 	}
+	if _, err := ProofHosts(c.Addresses); err != nil {
+		return err
+	}
 	if c.MinFreeMiB < 0 || c.MinFreeMiB > 1<<20 || c.MaxConnections < 16 || c.MaxConnections > 1<<20 {
 		return errors.New("minFreeMiB or maxConnections is out of range")
 	}
@@ -143,6 +152,24 @@ func (c *Config) Validate() error {
 		return errors.New("backup settings are out of range")
 	}
 	return nil
+}
+
+// ProofHosts returns the host and port of each address, as proofs name them.
+// An address may leave out "https://".
+func ProofHosts(addresses []string) ([]string, error) {
+	var out []string
+	for _, a := range addresses {
+		full := a
+		if !strings.Contains(a, "://") {
+			full = "https://" + a
+		}
+		h, err := proof.Host(full)
+		if err != nil {
+			return nil, fmt.Errorf("%q isn't an address devices could use, such as https://sync.example.com (write international names in their xn-- form)", a)
+		}
+		out = append(out, h)
+	}
+	return out, nil
 }
 
 // ValidDomain reports whether s looks like a DNS name (letters, digits, hyphens, dots).
@@ -240,7 +267,7 @@ type Store struct {
 // EnvNames lists the overriding environment variables (spec 10.3).
 var EnvNames = []string{"SAKER_SYNC_ADDR", "SAKER_SYNC_DOMAIN", "SAKER_SYNC_TLS", "SAKER_SYNC_ADMIN_NETWORKS",
 	"SAKER_SYNC_HTTP_ADDR", "SAKER_SYNC_TRUSTED_PROXIES", "SAKER_SYNC_CERT_FILE", "SAKER_SYNC_KEY_FILE", "SAKER_SYNC_LOG_LEVEL",
-	"SAKER_SYNC_TRUSTED_PROXIES_UNCHECKED", "SAKER_SYNC_MIN_FREE_MIB", "SAKER_SYNC_MAX_CONNECTIONS"}
+	"SAKER_SYNC_TRUSTED_PROXIES_UNCHECKED", "SAKER_SYNC_MIN_FREE_MIB", "SAKER_SYNC_MAX_CONNECTIONS", "SAKER_SYNC_ADDRESSES"}
 
 // Load reads dataDir/config.json (creating defaults if missing) and applies env.
 func Load(dataDir string, getenv func(string) string) (*Store, error) {
@@ -282,6 +309,7 @@ func splitList(v string) []string {
 func (s *Store) apply(c Config) Config {
 	c.AdminNetworks = append([]string(nil), c.AdminNetworks...)
 	c.TrustedProxies = append([]string(nil), c.TrustedProxies...)
+	c.Addresses = append([]string(nil), c.Addresses...)
 	for n, v := range s.env {
 		switch n {
 		case "SAKER_SYNC_ADDR":
@@ -296,6 +324,8 @@ func (s *Store) apply(c Config) Config {
 			c.HTTPAddr = v
 		case "SAKER_SYNC_TRUSTED_PROXIES":
 			c.TrustedProxies = splitList(v)
+		case "SAKER_SYNC_ADDRESSES":
+			c.Addresses = splitList(v)
 		case "SAKER_SYNC_CERT_FILE":
 			c.CertFile = v
 		case "SAKER_SYNC_KEY_FILE":
@@ -330,6 +360,7 @@ func (s *Store) Get() Config {
 	c := s.effected
 	c.AdminNetworks = append([]string(nil), c.AdminNetworks...)
 	c.TrustedProxies = append([]string(nil), c.TrustedProxies...)
+	c.Addresses = append([]string(nil), c.Addresses...)
 	return c
 }
 
@@ -355,6 +386,7 @@ func (s *Store) Update(f func(c *Config)) error {
 	c := s.file
 	c.AdminNetworks = append([]string(nil), c.AdminNetworks...)
 	c.TrustedProxies = append([]string(nil), c.TrustedProxies...)
+	c.Addresses = append([]string(nil), c.Addresses...)
 	f(&c)
 	if err := c.Validate(); err != nil {
 		return err

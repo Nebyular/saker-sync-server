@@ -12,7 +12,7 @@
     <td>{{bytes .Bytes}} <span class="hint">({{.Records}} records)</span></td>
     <td>{{.Devices}}</td>
     <td><time datetime="{{iso .LastSeen}}">{{ago .LastSeen}}</time></td>
-    <td>{{if .Locked}}<span class="tag warn">Locked</span>{{else}}<span class="tag">Active</span>{{end}}</td>
+    <td>{{if .Locked}}<span class="tag warn">Locked</span>{{else}}<span class="tag">Active</span>{{end}}{{if eq .Version 1}} <span class="tag" title="They can update their account in Saker's Sync settings.">Needs update</span>{{end}}</td>
     <td class="actions">
       <form method="post" action="/admin/users/{{.ID}}/{{if .Locked}}unlock{{else}}lock{{end}}">
         <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="back" value="/admin/users">

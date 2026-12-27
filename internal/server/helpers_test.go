@@ -30,6 +30,7 @@ import (
 	"github.com/Nebyular/saker-sync-server/internal/cryptoutil"
 	"github.com/Nebyular/saker-sync-server/internal/ratelimit"
 	"github.com/Nebyular/saker-sync-server/internal/store"
+	"github.com/Nebyular/saker-sync-server/internal/tlsconf"
 	"github.com/Nebyular/saker-sync-server/internal/totp"
 )
 
@@ -86,6 +87,10 @@ func newEnv(t *testing.T, mod ...func(*config.Config)) *env {
 	a := &app.App{Store: st, Config: cs, DataDir: dir, Secret: secret, Version: "1.0.0-test", Limits: app.NewLimits(), Now: clk.Now,
 		Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 	a.Backups = &backup.Auto{Store: st, Config: cs, DataDir: dir, SealKey: a.Key("automatic backups"), Version: a.Version, Log: a.Log}
+	a.TLS, err = tlsconf.New(cfg, dir, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	hub := api.NewHub(StreamsPerAccount, StreamsTotal)
 	h, err := Handler(a, hub)
 	if err != nil {
@@ -94,6 +99,7 @@ func newEnv(t *testing.T, mod ...func(*config.Config)) *env {
 	srv := httptest.NewUnstartedServer(h)
 	srv.EnableHTTP2 = true
 	srv.StartTLS()
+	a.TLS.NotePresented("test", srv.Certificate())
 	t.Cleanup(func() { hub.Close(); srv.Close() })
 	return &env{t: t, app: a, hub: hub, srv: srv, clock: clk, dir: dir}
 }
@@ -141,6 +147,9 @@ func (e *env) do(method, path, token string, body any, hdr ...string) resp {
 				}
 				m["bundleRevision"] = max(bundle.Revision, 1)
 			}
+		}
+		if m, ok := b.(map[string]any); ok && path == "/v2/accounts" && m["proof"] == nil && m["username"] != "" {
+			e.addCreateProof(m)
 		}
 		j, _ := json.Marshal(b)
 		rd = bytes.NewReader(j)
@@ -192,15 +201,22 @@ func newAccountBody(username, invite string, authKey []byte) map[string]any {
 	}
 }
 
+// register makes a version 1 account, as an older server did: new ones are refused.
 func (e *env) register(username string) account {
 	e.t.Helper()
 	key := randBytes(32)
-	r := e.do("POST", "/v1/accounts", "", newAccountBody(username, e.invite(), key))
-	if r.Status != http.StatusCreated {
-		e.t.Fatalf("register %s: %d %s", username, r.Status, r.Body)
+	hash, err := cryptoutil.HashPassword(context.Background(), cryptoutil.APIPool, key, cryptoutil.AuthKeyParams)
+	if err != nil {
+		e.t.Fatal(err)
 	}
-	m := r.JSON(e.t)
-	return account{username, key, m["token"].(string), m["device"].(string)}
+	tok := cryptoutil.NewToken()
+	_, dev, err := e.app.Store.CreateAccount(context.Background(), 1, username, hash, store.KDF{Salt: randBytes(16), Memory: 65536, Iterations: 3},
+		store.Bundle{Nonce: randBytes(12), Ciphertext: randBytes(64)}, nil,
+		store.NewDevice{Name: "Test Mac", Platform: "macos", TokenHash: cryptoutil.SHA256(tok), Expires: time.Now().Add(365 * 24 * time.Hour)})
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	return account{username, key, tok, dev}
 }
 
 func (e *env) signIn(a account, device string) account {

@@ -262,6 +262,7 @@ type AccessData struct {
 	Step                       int
 	Config                     config.Config
 	EnvTLS, EnvDomain, EnvAddr bool
+	EnvAddresses               bool
 	Host                       string
 	Setup                      bool
 }
@@ -269,7 +270,7 @@ type AccessData struct {
 func (ad *Admin) accessData(r *http.Request, setup bool) AccessData {
 	cs := ad.app.Config
 	return AccessData{Step: 3, Config: cs.Get(), EnvTLS: cs.FromEnv("SAKER_SYNC_TLS"), EnvDomain: cs.FromEnv("SAKER_SYNC_DOMAIN"),
-		EnvAddr: cs.FromEnv("SAKER_SYNC_ADDR"), Host: r.Host, Setup: setup}
+		EnvAddr: cs.FromEnv("SAKER_SYNC_ADDR"), EnvAddresses: cs.FromEnv("SAKER_SYNC_ADDRESSES"), Host: r.Host, Setup: setup}
 }
 
 func (ad *Admin) accessPage(w http.ResponseWriter, r *http.Request) {
@@ -284,6 +285,7 @@ func (ad *Admin) saveAccess(r *http.Request) string {
 	domain := strings.ToLower(strings.TrimSpace(r.PostFormValue("domain")))
 	email := strings.TrimSpace(r.PostFormValue("email"))
 	proxies := splitLines(r.PostFormValue("proxies"))
+	addresses := splitLines(r.PostFormValue("addresses"))
 	before := ad.app.Config.Get()
 	err := ad.app.Config.Update(func(c *config.Config) {
 		switch mode {
@@ -293,6 +295,10 @@ func (ad *Admin) saveAccess(r *http.Request) string {
 			c.TLS, c.Domain, c.ACMEMail = mode, domain, email
 		case config.TLSProxy:
 			c.TLS, c.TrustedProxies = mode, proxies
+			// The form doesn't send them when the environment sets them.
+			if !ad.app.Config.FromEnv("SAKER_SYNC_ADDRESSES") {
+				c.Addresses = addresses
+			}
 			if domain != "" {
 				c.Domain = domain
 			}

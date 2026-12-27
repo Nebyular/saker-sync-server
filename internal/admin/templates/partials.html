@@ -25,11 +25,13 @@
   <input id="email" name="email" type="email" value="{{.Config.ACMEMail}}" autocomplete="email">
   <label for="proxies">Trusted proxy addresses <span class="hint">needed behind a reverse proxy; one per line. Enter 127.0.0.1 if the proxy runs on this machine, otherwise the proxy's own address (for example 172.18.0.2). Private addresses only, no wider than /16; list single addresses where you can, since every host in a listed network may choose the client address it reports.</span></label>
   <textarea id="proxies" name="proxies" rows="2" spellcheck="false" placeholder="127.0.0.1">{{join .Config.TrustedProxies "\n"}}</textarea>
+  <label for="addresses">Addresses devices use <span class="hint">needed behind a reverse proxy; one per line, with the port if it isn't 443, for example https://sync.example.com. Devices can sign in only at these addresses.</span></label>
+  <textarea id="addresses" name="addresses" rows="2" spellcheck="false" placeholder="https://sync.example.com" {{if .EnvAddresses}}disabled{{end}}>{{join .Config.Addresses "\n"}}</textarea>
   <label for="certFile">Certificate file <span class="hint">full path</span></label>
   <input id="certFile" name="certFile" value="{{.Config.CertFile}}" spellcheck="false">
   <label for="keyFile">Private key file <span class="hint">full path</span></label>
   <input id="keyFile" name="keyFile" value="{{.Config.KeyFile}}" spellcheck="false">
-  <p class="hint">A change of connection takes effect when you restart the listeners (you'll be offered a button). Until then the admin pages stay as they are; afterwards they stay at this address{{if .Host}} ({{.Host}}){{end}}, or behind a reverse proxy at the proxy's.</p>
+  <p class="hint">Connection changes take effect when you restart the listeners. You'll see a button for that. Until then the admin pages stay as they are. Afterwards they stay at this address{{if .Host}} ({{.Host}}){{end}}, or move to the proxy's address if you use a reverse proxy.</p>
 {{end}}
 {{define "invite-fields"}}
   <label for="note">Note <span class="hint">optional, for example “Mum's laptop”</span></label>

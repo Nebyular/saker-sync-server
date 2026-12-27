@@ -4,6 +4,9 @@ package api
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -18,6 +21,7 @@ import (
 
 	"github.com/Nebyular/saker-sync-server/internal/app"
 	"github.com/Nebyular/saker-sync-server/internal/cryptoutil"
+	"github.com/Nebyular/saker-sync-server/internal/proof"
 	"github.com/Nebyular/saker-sync-server/internal/ratelimit"
 	"github.com/Nebyular/saker-sync-server/internal/store"
 )
@@ -37,17 +41,29 @@ var (
 	StreamLifetime = time.Hour
 )
 
-// API serves /v1/.
+// API serves /v1/ and /v2/.
 type API struct {
 	app  *app.App
 	hub  *Hub
 	mux  *http.ServeMux
 	gate *gate
+
+	challenges *proof.Challenges
+	dummyKey   []byte // a public key nobody has the private one of, checked for unknown usernames
 }
 
 // New returns the API handler.
 func New(a *app.App, hub *Hub) *API {
-	h := &API{app: a, hub: hub, mux: http.NewServeMux(), gate: newGate()}
+	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		panic(err)
+	}
+	dummy, err := k.PublicKey.Bytes()
+	if err != nil {
+		panic(err)
+	}
+	h := &API{app: a, hub: hub, mux: http.NewServeMux(), gate: newGate(),
+		challenges: proof.NewChallenges(a.Key("challenge v2"), a.Now), dummyKey: dummy}
 	m := h.mux
 	bundle := func() int64 { return bundleBody }
 	batch := func() int64 { return a.Config.Get().Limits.BatchBytes }
@@ -55,20 +71,28 @@ func New(a *app.App, hub *Hub) *API {
 	m.HandleFunc("POST /v1/accounts", h.limitBody(true, bundle, h.createAccount))
 	m.HandleFunc("POST /v1/prelogin", h.prelogin)
 	m.HandleFunc("POST /v1/sessions", h.createSession)
-	m.HandleFunc("DELETE /v1/sessions/current", h.auth(h.deleteSession))
-	m.HandleFunc("POST /v1/account/passphrase", h.auth(h.limitBody(false, bundle, h.changePassphrase)))
-	m.HandleFunc("DELETE /v1/account", h.auth(h.deleteAccount))
-	m.HandleFunc("DELETE /v1/spaces/{space}", h.auth(h.limitSlot(h.deleteSpace)))
-	m.HandleFunc("GET /v1/devices", h.auth(h.listDevices))
-	m.HandleFunc("DELETE /v1/devices/{id}", h.auth(h.deleteDevice))
-	m.HandleFunc("GET /v1/bundle", h.auth(h.limitRead(h.getBundle)))
-	m.HandleFunc("PUT /v1/bundle", h.auth(h.limitBody(false, bundle, h.putBundle)))
-	m.HandleFunc("GET /v1/records", h.auth(h.limitRead(h.getRecords)))
-	m.HandleFunc("POST /v1/records", h.auth(h.limitBody(false, batch, h.postRecords)))
-	m.HandleFunc("GET /v1/events", h.auth(h.events))
-	m.HandleFunc("/v1/", func(w http.ResponseWriter, r *http.Request) {
-		writeError(w, http.StatusNotFound, "not-found", "There is no such API endpoint.")
-	})
+	m.HandleFunc("POST /v1/account/passphrase", h.auth(1, h.limitBody(false, bundle, h.changePassphrase)))
+	m.HandleFunc("DELETE /v1/account", h.auth(1, h.deleteAccount))
+	m.HandleFunc("POST /v2/accounts", h.limitBody(true, bundle, h.createAccountV2))
+	m.HandleFunc("POST /v2/prelogin", h.preloginV2)
+	m.HandleFunc("POST /v2/sessions", h.createSessionV2)
+	m.HandleFunc("POST /v2/account/passphrase", h.auth(2, h.limitBody(false, bundle, h.changePassphraseV2)))
+	m.HandleFunc("POST /v2/account/upgrade", h.auth(1, h.limitBody(false, bundle, h.upgradeAccount)))
+	m.HandleFunc("DELETE /v2/account", h.auth(2, h.deleteAccountV2))
+	for v, p := range map[int]string{1: "/v1", 2: "/v2"} {
+		m.HandleFunc("DELETE "+p+"/sessions/current", h.auth(v, h.deleteSession))
+		m.HandleFunc("DELETE "+p+"/spaces/{space}", h.auth(v, h.limitSlot(h.deleteSpace)))
+		m.HandleFunc("GET "+p+"/devices", h.auth(v, h.listDevices))
+		m.HandleFunc("DELETE "+p+"/devices/{id}", h.auth(v, h.deleteDevice))
+		m.HandleFunc("GET "+p+"/bundle", h.auth(v, h.limitRead(h.getBundle)))
+		m.HandleFunc("PUT "+p+"/bundle", h.auth(v, h.limitBody(false, bundle, h.putBundle)))
+		m.HandleFunc("GET "+p+"/records", h.auth(v, h.limitRead(h.getRecords)))
+		m.HandleFunc("POST "+p+"/records", h.auth(v, h.limitBody(false, batch, h.postRecords)))
+		m.HandleFunc("GET "+p+"/events", h.auth(v, h.events))
+		m.HandleFunc(p+"/", func(w http.ResponseWriter, r *http.Request) {
+			writeError(w, http.StatusNotFound, "not-found", "There is no such API endpoint.")
+		})
+	}
 	return h
 }
 
@@ -206,12 +230,13 @@ func bearer(r *http.Request) (string, bool) {
 	return tok, true
 }
 
-// auth wraps a handler that needs a valid session. Only requests without a
+// auth wraps a handler that needs a valid session of an account of a protocol
+// version. Only requests without a
 // valid token count against, and are refused by, the bad-token lockouts: a
 // valid token always works, so others behind the same address (NAT, one /64)
 // can't lock its owner out. Tokens are 32 random bytes, so looking one up
 // before the lockout gives guessers nothing.
-func (h *API) auth(next func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
+func (h *API) auth(version int, next func(http.ResponseWriter, *http.Request)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		tok, ok := bearer(r)
 		var hash []byte
@@ -241,6 +266,10 @@ func (h *API) auth(next func(http.ResponseWriter, *http.Request)) http.HandlerFu
 		app.Info(r.Context()).AccountID = se.AccountID
 		if se.Locked {
 			writeError(w, http.StatusForbidden, "forbidden", "This account is locked. Ask the server's administrator.")
+			return
+		}
+		if se.Version != version {
+			writeWrongVersion(w, se.Version)
 			return
 		}
 		if ok, wait := h.app.Limits.APIAccount.Allow(strconv.FormatInt(se.AccountID, 10)); !ok {
@@ -302,6 +331,19 @@ var slowDown = 2 * time.Second
 // session (passphrase change, account deletion) the account's own lockout is
 // used instead of the username's.
 func (h *API) verifyAuthKey(w http.ResponseWriter, r *http.Request, acc *store.Account, username string, authKey []byte, what string, se *session) bool {
+	hash := cryptoutil.DummyHash(cryptoutil.AuthKeyParams)
+	if acc != nil {
+		hash = acc.AuthHash
+	}
+	return h.verify(w, r, acc, username, what, se, func(ctx context.Context, pool *cryptoutil.Pool) (bool, error) {
+		return cryptoutil.VerifyPassword(ctx, pool, hash, authKey)
+	})
+}
+
+// verify runs a check of an account's credentials for verifyAuthKey and
+// verifyProof, which share the lockouts and the sign-in log. acc is nil for an
+// unknown username; the check then always counts as failed.
+func (h *API) verify(w http.ResponseWriter, r *http.Request, acc *store.Account, username, what string, se *session, check func(context.Context, *cryptoutil.Pool) (bool, error)) bool {
 	lim := h.app.Limits
 	ipKey := h.app.IPKey(r)
 	var lock *ratelimit.Lockout
@@ -350,11 +392,7 @@ func (h *API) verifyAuthKey(w http.ResponseWriter, r *http.Request, acc *store.A
 		writeLimited(w, wait)
 		return false
 	}
-	hash := cryptoutil.DummyHash(cryptoutil.AuthKeyParams)
-	if acc != nil {
-		hash = acc.AuthHash
-	}
-	ok, err := cryptoutil.VerifyPassword(r.Context(), pool, hash, authKey)
+	ok, err := check(r.Context(), pool)
 	if err != nil {
 		finish(false)
 		finishIP(false)

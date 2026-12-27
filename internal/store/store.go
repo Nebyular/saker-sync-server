@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -46,6 +47,7 @@ CREATE TABLE IF NOT EXISTS accounts (
 	id             INTEGER PRIMARY KEY,
 	username       TEXT NOT NULL UNIQUE COLLATE NOCASE,
 	auth_hash      TEXT NOT NULL,
+	version        INTEGER NOT NULL DEFAULT 1,
 	kdf_salt       BLOB NOT NULL,
 	kdf_memory     INTEGER NOT NULL,
 	kdf_iterations INTEGER NOT NULL,
@@ -179,6 +181,27 @@ func Open(path string) (*Store, error) {
 	return s, nil
 }
 
+// ErrOlder means the database has an older version's layout.
+var ErrOlder = errors.New("the data is from an older version of Saker Sync Server")
+
+// OpenCurrent opens a database without upgrading it: ErrOlder if it would need it.
+func OpenCurrent(path string) (*Store, error) {
+	db, err := sql.Open("sqlite", "file:"+uriPath.Replace(path)+"?mode=ro&_pragma=busy_timeout(10000)")
+	if err != nil {
+		return nil, err
+	}
+	var v string
+	err = db.QueryRow(`SELECT value FROM meta WHERE key = 'schema'`).Scan(&v)
+	db.Close()
+	if err != nil {
+		return nil, fmt.Errorf("reading the database: %w", err)
+	}
+	if n, err := strconv.Atoi(v); err == nil && n < SchemaVersion {
+		return nil, ErrOlder
+	}
+	return Open(path)
+}
+
 // Close closes the database.
 func (s *Store) Close() error { return s.db.Close() }
 
@@ -266,7 +289,7 @@ func (s *Store) IntegrityCheck(ctx context.Context) error {
 }
 
 // SchemaVersion is the database layout this program writes.
-const SchemaVersion = 2
+const SchemaVersion = 3
 
 // migrate upgrades older databases in place.
 func (s *Store) migrate(ctx context.Context) error {
@@ -304,6 +327,20 @@ func (s *Store) migrate(ctx context.Context) error {
 			return err
 		}
 		v = "2"
+	}
+	if v == "2" {
+		// 3: accounts have a protocol version. For version 2, auth_hash holds the public key.
+		err := s.tx(ctx, func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(ctx, `ALTER TABLE accounts ADD COLUMN version INTEGER NOT NULL DEFAULT 1`); err != nil {
+				return err
+			}
+			_, err := tx.ExecContext(ctx, `UPDATE meta SET value = '3' WHERE key = 'schema'`)
+			return err
+		})
+		if err != nil {
+			return err
+		}
+		v = "3"
 	}
 	if v != fmt.Sprint(SchemaVersion) {
 		return fmt.Errorf("the database is from a newer version (schema %s)", v)

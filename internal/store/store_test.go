@@ -15,7 +15,7 @@ func TestMigrateFromSchema1(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	id, dev, err := s.CreateAccount(ctx, "alice", "h", KDF{Salt: make([]byte, 16), Memory: 65536, Iterations: 3},
+	id, dev, err := s.CreateAccount(ctx, 1, "alice", "h", KDF{Salt: make([]byte, 16), Memory: 65536, Iterations: 3},
 		Bundle{Nonce: make([]byte, 12), Ciphertext: make([]byte, 16)}, nil,
 		NewDevice{Name: "d", Platform: "macos", TokenHash: []byte("t"), Expires: time.Now().Add(time.Hour)})
 	if err != nil {
@@ -24,7 +24,7 @@ func TestMigrateFromSchema1(t *testing.T) {
 	if _, err := s.PutRecords(ctx, id, dev, []Record{{Space: "s", Collection: "c", ID: "x", Nonce: make([]byte, 12), Ciphertext: make([]byte, 16), Deleted: true}}, 1<<30, 0); err != nil {
 		t.Fatal(err)
 	}
-	for _, q := range []string{`UPDATE records SET size = 0`, `UPDATE accounts SET bytes = 0`, `ALTER TABLE invites DROP COLUMN fails`,
+	for _, q := range []string{`UPDATE records SET size = 0`, `UPDATE accounts SET bytes = 0`, `ALTER TABLE invites DROP COLUMN fails`, `ALTER TABLE accounts DROP COLUMN version`,
 		`UPDATE meta SET value = '1' WHERE key = 'schema'`} {
 		if _, err := s.db.ExecContext(ctx, q); err != nil {
 			t.Fatal(q, err)
@@ -36,7 +36,7 @@ func TestMigrateFromSchema1(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if v, _ := s.Meta(ctx, "schema"); v != "2" {
+	if v, _ := s.Meta(ctx, "schema"); v != "3" {
 		t.Fatalf("schema %s", v)
 	}
 	a, _ := s.AccountByID(ctx, id)

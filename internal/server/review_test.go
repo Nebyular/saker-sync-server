@@ -90,7 +90,7 @@ func TestLowDiskRefusesWrites(t *testing.T) {
 		t.Fatalf("low disk: %d %s", r.Status, r.Body)
 	}
 	mustStatus(t, e.do("PUT", "/v1/bundle", a.Token, map[string]any{"nonce": b64(randBytes(12)), "ciphertext": b64(randBytes(32)), "revision": 2}), 507)
-	mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("bob", e.invite(), randBytes(32))), 507)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("bob", e.invite(), randBytes(32))), 507)
 	mustStatus(t, e.do("GET", "/v1/records", a.Token, nil), 200) // reads still work
 	// A small disk uses 5% instead of 1 GiB.
 	e.app.DiskSpace = func(string) (uint64, uint64, error) { return 600 << 20, 10 << 30, nil }
@@ -154,20 +154,20 @@ func TestInviteProbingAndDefaultKDF(t *testing.T) {
 	e.register("alice")
 	body := newAccountBody("carol", e.invite(), randBytes(32))
 	body["kdf"] = map[string]any{"salt": b64(randBytes(16)), "memory": 131072, "iterations": 3}
-	mustStatus(t, e.do("POST", "/v1/accounts", "", body), 400)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", body), 400)
 
 	inv := e.invite()
 	for i := 0; i < store.MaxInviteFailures; i++ {
-		mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("alice", inv, randBytes(32))), 409)
+		mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("alice", inv, randBytes(32))), 409)
 	}
-	mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("dave", inv, randBytes(32))), 403)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("dave", inv, randBytes(32))), 403)
 
 	// Each invite is rate limited on its own.
 	e.app.Limits.InviteUse = ratelimit.NewLimiter(time.Hour, 2)
 	inv = e.invite()
-	e.do("POST", "/v1/accounts", "", newAccountBody("alice", inv, randBytes(32)))
-	e.do("POST", "/v1/accounts", "", newAccountBody("alice", inv, randBytes(32)))
-	mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("erin", inv, randBytes(32))), 429)
+	e.do("POST", "/v2/accounts", "", newAccountBody("alice", inv, randBytes(32)))
+	e.do("POST", "/v2/accounts", "", newAccountBody("alice", inv, randBytes(32)))
+	mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("erin", inv, randBytes(32))), 429)
 }
 
 // L9: guessing tokens locks the address out.

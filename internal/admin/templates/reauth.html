@@ -1,5 +1,5 @@
 {{define "content"}}
-<p class="lead">For changes like this, Saker Sync asks for your password and a code again every 15 minutes. Then repeat the change.</p>
+<p class="lead">Enter your password and a code to make changes like this. Saker Sync asks again after 15 minutes. You'll then need to repeat your change.</p>
 <form method="post" action="/admin/reauth" class="card narrow">
   <input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="next" value="{{.P.Next}}">
   <label for="password">Password for {{.P.Username}}</label>

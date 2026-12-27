@@ -31,7 +31,7 @@ import (
 )
 
 // version is set at build time with -ldflags "-X main.version=1.2.3".
-var version = "0.1.0-dev"
+var version = "0.1.1-dev"
 
 const usage = `Saker Sync Server %s
 
@@ -173,7 +173,13 @@ func openStore(dataDir string) (*store.Store, error) {
 	if err := checkRunAs(dataDir); err != nil {
 		return nil, err
 	}
-	return store.Open(p)
+	// Only starting the server upgrades the data, so that a backup made before
+	// that can still be used by the older version.
+	db, err := store.OpenCurrent(p)
+	if errors.Is(err, store.ErrOlder) {
+		return nil, fmt.Errorf("%w: use the older program for this, or start the server with this one first, which upgrades the data", err)
+	}
+	return db, err
 }
 
 func inviteCmd(args []string) error {

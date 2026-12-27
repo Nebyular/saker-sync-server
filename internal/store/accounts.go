@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"strconv"
 	"strings"
@@ -30,7 +31,8 @@ type Bundle struct {
 type Account struct {
 	ID       int64
 	Username string
-	AuthHash string
+	Version  int    // protocol version, 1 or 2
+	AuthHash string // version 1: the authKey's Argon2id hash; version 2: PublicKeyCredential
 	KDF      KDF
 	Cursor   int64
 	Oldest   int64
@@ -55,6 +57,7 @@ type Session struct {
 	LastUsed  time.Time
 	Expires   time.Time
 	Locked    bool
+	Version   int // the account's protocol version
 }
 
 // Device is a signed-in installation.
@@ -68,14 +71,34 @@ type Device struct {
 	LastSeen  time.Time
 }
 
-const accountCols = `id, username, auth_hash, kdf_salt, kdf_memory, kdf_iterations,
+const publicKeyPrefix = "p256$"
+
+// PublicKeyCredential is what a version 2 account stores in AuthHash.
+func PublicKeyCredential(key []byte) string {
+	return publicKeyPrefix + base64.StdEncoding.EncodeToString(key)
+}
+
+// PublicKey returns a version 2 account's public key, or nil.
+func (a *Account) PublicKey() []byte {
+	s, ok := strings.CutPrefix(a.AuthHash, publicKeyPrefix)
+	if a.Version != 2 || !ok {
+		return nil
+	}
+	b, err := base64.StdEncoding.DecodeString(s)
+	if err != nil {
+		return nil
+	}
+	return b
+}
+
+const accountCols = `id, username, version, auth_hash, kdf_salt, kdf_memory, kdf_iterations,
 	cursor, oldest, bytes, locked, created`
 
 func scanAccount(row interface{ Scan(...any) error }) (*Account, error) {
 	var a Account
 	var created int64
 	var locked int
-	err := row.Scan(&a.ID, &a.Username, &a.AuthHash, &a.KDF.Salt, &a.KDF.Memory, &a.KDF.Iterations,
+	err := row.Scan(&a.ID, &a.Username, &a.Version, &a.AuthHash, &a.KDF.Salt, &a.KDF.Memory, &a.KDF.Iterations,
 		&a.Cursor, &a.Oldest, &a.Bytes, &locked, &created)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -128,9 +151,9 @@ func (s *Store) insertDevice(ctx context.Context, tx *sql.Tx, accountID int64, d
 	return id, nil
 }
 
-// CreateAccount creates an account and its first device session. If inviteHash
+// CreateAccount creates an account of a protocol version and its first device session. If inviteHash
 // is not nil, the invite is consumed in the same transaction.
-func (s *Store) CreateAccount(ctx context.Context, username, authHash string, kdf KDF, b Bundle, inviteHash []byte, d NewDevice) (accountID int64, deviceID string, err error) {
+func (s *Store) CreateAccount(ctx context.Context, version int, username, authHash string, kdf KDF, b Bundle, inviteHash []byte, d NewDevice) (accountID int64, deviceID string, err error) {
 	err = s.tx(ctx, func(tx *sql.Tx) error {
 		now := s.ms()
 		if inviteHash != nil {
@@ -154,8 +177,8 @@ func (s *Store) CreateAccount(ctx context.Context, username, authHash string, kd
 		if err != nil {
 			return err
 		}
-		res, err := tx.ExecContext(ctx, `INSERT INTO accounts(id, username, auth_hash, kdf_salt, kdf_memory, kdf_iterations, bundle_nonce, bundle_ct, bundle_rev, created)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`, id, username, authHash, kdf.Salt, kdf.Memory, kdf.Iterations, b.Nonce, b.Ciphertext, now)
+		res, err := tx.ExecContext(ctx, `INSERT INTO accounts(id, username, version, auth_hash, kdf_salt, kdf_memory, kdf_iterations, bundle_nonce, bundle_ct, bundle_rev, created)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`, id, username, version, authHash, kdf.Salt, kdf.Memory, kdf.Iterations, b.Nonce, b.Ciphertext, now)
 		if err != nil {
 			return err
 		}
@@ -239,9 +262,9 @@ func (s *Store) SessionByToken(ctx context.Context, tokenHash []byte) (*Session,
 	var stored []byte
 	var lastUsed, expires int64
 	var locked int
-	err := s.db.QueryRowContext(ctx, `SELECT s.token_hash, s.account_id, s.device_id, a.username, s.last_used, s.expires, a.locked
+	err := s.db.QueryRowContext(ctx, `SELECT s.token_hash, s.account_id, s.device_id, a.username, s.last_used, s.expires, a.locked, a.version
 		FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token_hash = ?`, tokenHash).
-		Scan(&stored, &se.AccountID, &se.DeviceID, &se.Username, &lastUsed, &expires, &locked)
+		Scan(&stored, &se.AccountID, &se.DeviceID, &se.Username, &lastUsed, &expires, &locked, &se.Version)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -321,7 +344,8 @@ func (s *Store) Devices(ctx context.Context, accountID int64) ([]Device, error) 
 // ChangePassphrase stores a new authKey hash, KDF parameters and bundle, and ends
 // every session but keepDevice's. The bundle revision becomes current+1. verified
 // is the authKey hash the request was checked against, as for CreateSession.
-func (s *Store) ChangePassphrase(ctx context.Context, accountID int64, keepDevice, verified, authHash string, kdf KDF, b Bundle) (int64, error) {
+// version is the account's protocol version from now on.
+func (s *Store) ChangePassphrase(ctx context.Context, version int, accountID int64, keepDevice, verified, authHash string, kdf KDF, b Bundle) (int64, error) {
 	var rev int64
 	err := s.tx(ctx, func(tx *sql.Tx) error {
 		if err := checkDevice(ctx, tx, accountID, keepDevice); err != nil {
@@ -337,8 +361,8 @@ func (s *Store) ChangePassphrase(ctx context.Context, accountID int64, keepDevic
 			return ErrConflict
 		}
 		rev++
-		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET auth_hash = ?, kdf_salt = ?, kdf_memory = ?, kdf_iterations = ?,
-			bundle_nonce = ?, bundle_ct = ?, bundle_rev = ? WHERE id = ?`, authHash, kdf.Salt, kdf.Memory, kdf.Iterations,
+		if _, err := tx.ExecContext(ctx, `UPDATE accounts SET version = ?, auth_hash = ?, kdf_salt = ?, kdf_memory = ?, kdf_iterations = ?,
+			bundle_nonce = ?, bundle_ct = ?, bundle_rev = ? WHERE id = ?`, version, authHash, kdf.Salt, kdf.Memory, kdf.Iterations,
 			b.Nonce, b.Ciphertext, rev, accountID); err != nil {
 			return err
 		}
@@ -445,13 +469,14 @@ type AccountSummary struct {
 	Records  int64
 	Devices  int
 	Locked   bool
+	Version  int
 	Created  time.Time
 	LastSeen time.Time // zero if never
 }
 
 // Accounts lists every account.
 func (s *Store) Accounts(ctx context.Context) ([]AccountSummary, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT a.id, a.username, a.bytes, a.locked, a.created,
+	rows, err := s.db.QueryContext(ctx, `SELECT a.id, a.username, a.bytes, a.locked, a.version, a.created,
 		(SELECT COUNT(*) FROM devices d WHERE d.account_id = a.id),
 		(SELECT COALESCE(MAX(d.last_seen), 0) FROM devices d WHERE d.account_id = a.id),
 		(SELECT COUNT(*) FROM records r WHERE r.account_id = a.id)
@@ -465,7 +490,7 @@ func (s *Store) Accounts(ctx context.Context) ([]AccountSummary, error) {
 		var a AccountSummary
 		var locked int
 		var created, last int64
-		if err := rows.Scan(&a.ID, &a.Username, &a.Bytes, &locked, &created, &a.Devices, &last, &a.Records); err != nil {
+		if err := rows.Scan(&a.ID, &a.Username, &a.Bytes, &locked, &a.Version, &created, &a.Devices, &last, &a.Records); err != nil {
 			return nil, err
 		}
 		a.Locked, a.Created = locked != 0, FromMS(created)
@@ -475,6 +500,13 @@ func (s *Store) Accounts(ctx context.Context) ([]AccountSummary, error) {
 		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// HasVersion1 reports whether any account is still on protocol version 1.
+func (s *Store) HasVersion1(ctx context.Context) (bool, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx, `SELECT EXISTS(SELECT 1 FROM accounts WHERE version = 1)`).Scan(&n)
+	return n != 0, err
 }
 
 // Totals are server-wide counts.

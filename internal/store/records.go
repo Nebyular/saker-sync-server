@@ -20,6 +20,8 @@ type Record struct {
 	// IfCursor, when set on a write, stores the record only if the server's
 	// copy still has this cursor (spec 7.7); otherwise the record is skipped.
 	IfCursor int64
+	// IfAbsent, on a write, stores the record only if there is none with its id.
+	IfAbsent bool
 }
 
 // GetBundle returns an account's wrapped key bundle.
@@ -79,7 +81,7 @@ const MaxDeletedSpaces = 1000
 // returned cursor is the account's cursor afterwards. accountLimit caps the sum
 // of stored ciphertext. A bundleRev other than 0 must be the account's current
 // bundle revision (the batch was encrypted with its keys), or ErrStaleBundle.
-// Records with an IfCursor that no longer matches are skipped. The device must
+// Records whose IfCursor or IfAbsent doesn't hold are skipped. The device must
 // still be signed in (ErrSignedOut) and the account not locked (ErrLocked).
 func (s *Store) PutRecords(ctx context.Context, accountID int64, device string, recs []Record, accountLimit, bundleRev int64) (int64, error) {
 	var cursor int64
@@ -118,7 +120,11 @@ func (s *Store) PutRecords(ctx context.Context, accountID int64, device string, 
 			if err != nil && !errors.Is(err, sql.ErrNoRows) {
 				return err
 			}
-			if r.IfCursor != 0 && (errors.Is(err, sql.ErrNoRows) || oldCursor != r.IfCursor) {
+			exists := err == nil
+			if r.IfAbsent && exists {
+				continue
+			}
+			if r.IfCursor != 0 && (!exists || oldCursor != r.IfCursor) {
 				// Changed (or purged) since the writer read it: the newer copy stays.
 				continue
 			}

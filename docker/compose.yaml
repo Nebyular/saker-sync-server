@@ -24,6 +24,8 @@ services:
       # Optional overrides (spec section 10.3); the setup web app writes the rest.
       # SAKER_SYNC_TLS: acme
       # SAKER_SYNC_DOMAIN: sync.example.com
+      # Behind your own reverse proxy (SAKER_SYNC_TLS: proxy), the addresses devices use:
+      # SAKER_SYNC_ADDRESSES: https://sync.example.com
       # Required for the admin pages: the network you manage the server from.
       # In a container they answer only loopback until this is set.
       SAKER_SYNC_ADMIN_NETWORKS: "192.168.1.0/24"   # change to your home network

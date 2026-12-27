@@ -308,7 +308,7 @@ func TestSlowSendersHoldNothing(t *testing.T) {
 	alice, bob, carol := e.register("alice"), e.register("bob"), e.register("carol")
 	var conns []*tls.Conn
 	for range 8 {
-		conns = append(conns, e.rawRequest("POST /v1/accounts HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1048576\r\n\r\n{"))
+		conns = append(conns, e.rawRequest("POST /v2/accounts HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1048576\r\n\r\n{"))
 	}
 	for _, a := range []account{alice, bob} {
 		for range 4 {
@@ -317,7 +317,7 @@ func TestSlowSendersHoldNothing(t *testing.T) {
 		}
 	}
 	time.Sleep(500 * time.Millisecond)
-	mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("dave", e.invite(), randBytes(32))), 201)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("dave", e.invite(), randBytes(32))), 201)
 	mustStatus(t, e.do("POST", "/v1/records", carol.Token, oneRecord), 200)
 
 	// A sender below the minimum rate loses its request.
@@ -339,16 +339,18 @@ func TestAnonymousBodyBudget(t *testing.T) {
 	e.app.Limits.AccountsIP = newLooseLimiter()
 	alice := e.register("alice")
 	// 900 KiB of an account-creation body, sent and held.
-	c := e.rawRequest("POST /v1/accounts HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1048000\r\n\r\n{" +
+	c := e.rawRequest("POST /v2/accounts HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1048000\r\n\r\n{" +
 		strings.Repeat(" ", 900<<10))
 	time.Sleep(500 * time.Millisecond)
-	body, _ := json.Marshal(newAccountBody("bob", e.invite(), randBytes(32)))
+	bob := newAccountBody("bob", e.invite(), randBytes(32))
+	e.addCreateProof(bob)
+	body, _ := json.Marshal(bob)
 	padded := append(bytes.Repeat([]byte(" "), 300<<10), body...)
-	mustStatus(t, e.do("POST", "/v1/accounts", "", padded), 429) // over this network's share
+	mustStatus(t, e.do("POST", "/v2/accounts", "", padded), 429) // over this network's share
 	mustStatus(t, e.do("POST", "/v1/records", alice.Token, oneRecord), 200)
 	c.Close()
 	time.Sleep(200 * time.Millisecond)
-	mustStatus(t, e.do("POST", "/v1/accounts", "", padded), 201)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", padded), 201)
 }
 
 // Review finding 1: record pages being sent are bounded per account and in

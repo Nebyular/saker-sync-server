@@ -176,6 +176,11 @@ func (ad *Admin) warnings(r *http.Request, c config.Config, o overviewData) []st
 			break
 		}
 	}
+	if !ad.app.SpeaksV2() {
+		ws = append(ws, "Enter the addresses your devices use (Settings › Connection). Behind a reverse proxy, new versions of Saker can't sign in until you do.")
+	} else if old, err := ad.app.Store.HasVersion1(r.Context()); err == nil && old {
+		ws = append(ws, "Some accounts need an update (see Users). Their owners can do it in Saker's Sync settings.")
+	}
 	if ip, _ := ad.app.ClientAddr(r); netutil.IsPublic(ip) {
 		ws = append(ws, "You're reaching the admin pages from a public internet address.")
 	}
@@ -216,6 +221,13 @@ func publicPrefix(p netip.Prefix) bool {
 func (ad *Admin) serverAddresses(r *http.Request) []string {
 	c := ad.app.Config.Get()
 	var out []string
+	if c.TLS == config.TLSProxy && len(c.Addresses) > 0 {
+		hosts, _ := config.ProofHosts(c.Addresses)
+		for _, h := range hosts {
+			out = append(out, "https://"+strings.TrimSuffix(h, ":443")+"/")
+		}
+		return out // devices can sign in only at these
+	}
 	if c.Domain != "" && c.TLS != config.TLSSelfSigned {
 		out = append(out, "https://"+c.Domain+"/")
 	}

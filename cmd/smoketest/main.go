@@ -13,7 +13,9 @@ import (
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
+	"crypto/ecdsa"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/tls"
 	"crypto/x509"
 	"encoding/base32"
@@ -32,6 +34,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/Nebyular/saker-sync-server/internal/proof"
 	"github.com/Nebyular/saker-sync-server/internal/totp"
 	"github.com/Nebyular/saker-sync-server/internal/vectors"
 )
@@ -80,12 +83,30 @@ func api(method, path, token string, body any) (int, map[string]any, error) {
 		return 0, nil, err
 	}
 	defer res.Body.Close()
+	sum := sha256.Sum256(res.TLS.PeerCertificates[0].RawSubjectPublicKeyInfo)
+	presented = sum[:]
 	var m map[string]any
 	b, _ := io.ReadAll(res.Body)
 	if len(b) > 0 && b[0] == '{' {
 		json.Unmarshal(b, &m)
 	}
 	return res.StatusCode, m, nil
+}
+
+// presented is the SHA-256 of the public key the server presented last.
+var presented []byte
+
+// prove answers a new challenge, as a client does.
+func prove(k *ecdsa.PrivateKey, purpose, username string, detail []byte) map[string]any {
+	st, m, err := api("POST", "/v2/prelogin", "", map[string]any{"username": username})
+	check(err)
+	want(st, 200, m, "prelogin")
+	c, _ := base64.StdEncoding.DecodeString(m["challenge"].(string))
+	host, err := proof.Host(base)
+	check(err)
+	sig, err := vectors.SignProof(k, proof.Message(purpose, username, host, presented, c, detail))
+	check(err)
+	return map[string]any{"challenge": b64(c), "host": host, "spki": b64(presented), "signature": b64(sig)}
 }
 
 func want(code, wantCode int, m map[string]any, what string) {
@@ -185,63 +206,77 @@ func main() {
 	// ---- device 1: create the account, as a client would
 	passphrase := "a long sync passphrase for the smoke test"
 	salt := random(16)
-	masterKey, authKey := vectors.DeriveKeys(passphrase, salt, 65536, 3)
+	masterKey, signingKey, err := vectors.DeriveKeysV2("smoke", passphrase, salt, 65536, 3)
+	check(err)
 	space := "8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b"
 	dataKey, idKey := random(32), random(32)
 	bundleAt := func(rev int) []byte {
-		b, _ := json.Marshal(map[string]any{"v": 1, "revision": rev, "spaces": map[string]any{space: map[string]string{"dataKey": b64(dataKey), "idKey": b64(idKey)}}})
+		b, _ := json.Marshal(map[string]any{"v": 2, "revision": rev, "spaces": map[string]any{space: map[string]string{"dataKey": b64(dataKey), "idKey": b64(idKey)}}})
 		return b
 	}
 	bundle := bundleAt(1)
 	bn := random(12)
-	st, m, err := api("POST", "/v1/accounts", "", map[string]any{"username": "smoke", "invite": invite, "authKey": b64(authKey),
+	public, err := signingKey.PublicKey.Bytes()
+	check(err)
+	st, m, err := api("POST", "/v2/accounts", "", map[string]any{"username": "smoke", "invite": invite, "publicKey": b64(public),
+		"proof":      prove(signingKey, proof.Create, "smoke", public),
 		"kdf":        map[string]any{"salt": b64(salt), "memory": 65536, "iterations": 3},
-		"bundle":     map[string]any{"nonce": b64(bn), "ciphertext": b64(vectors.Seal(masterKey, bn, []byte("saker-sync v1 bundle"), bundle))},
+		"bundle":     map[string]any{"nonce": b64(bn), "ciphertext": b64(vectors.Seal(masterKey, bn, []byte("saker-sync v2 bundle"), bundle))},
 		"deviceName": "Smoke Mac", "platform": "macos"})
 	check(err)
 	want(st, 201, m, "create account")
 	tokenA := m["token"].(string)
 	step("account created with the invite (device %s)", m["device"])
-	st, m, _ = api("POST", "/v1/accounts", "", map[string]any{"username": "smoke2", "invite": invite, "authKey": b64(authKey),
+	st, m, _ = api("POST", "/v2/accounts", "", map[string]any{"username": "smoke2", "invite": invite, "publicKey": b64(public), "proof": prove(signingKey, proof.Create, "smoke2", public),
 		"kdf": map[string]any{"salt": b64(salt), "memory": 65536, "iterations": 3}, "bundle": map[string]any{"nonce": b64(bn), "ciphertext": b64(random(32))}})
 	want(st, 403, m, "reusing the invite")
 	step("the invite can't be used twice")
 
 	// ---- device 2: prelogin and sign in from the passphrase alone
-	st, m, err = api("POST", "/v1/prelogin", "", map[string]any{"username": "smoke"})
+	st, m, err = api("POST", "/v2/prelogin", "", map[string]any{"username": "smoke"})
 	check(err)
 	want(st, 200, m, "prelogin")
 	kdf := m["kdf"].(map[string]any)
 	salt2, _ := base64.StdEncoding.DecodeString(kdf["salt"].(string))
-	master2, auth2 := vectors.DeriveKeys(passphrase, salt2, uint32(kdf["memory"].(float64)), uint32(kdf["iterations"].(float64)))
-	st, m, _ = api("POST", "/v1/sessions", "", map[string]any{"username": "smoke", "authKey": b64(random(32)), "deviceName": "Bad", "platform": "windows"})
-	want(st, 401, m, "wrong authKey")
-	st, m, err = api("POST", "/v1/sessions", "", map[string]any{"username": "smoke", "authKey": b64(auth2), "deviceName": "Smoke PC", "platform": "windows"})
+	master2, signing2, err := vectors.DeriveKeysV2("smoke", passphrase, salt2, uint32(kdf["memory"].(float64)), uint32(kdf["iterations"].(float64)))
+	check(err)
+	_, wrong, err := vectors.DeriveKeysV2("smoke", "another passphrase", salt2, 65536, 3)
+	check(err)
+	st, m, _ = api("POST", "/v2/sessions", "", map[string]any{"username": "smoke", "proof": prove(wrong, proof.Session, "smoke", nil), "deviceName": "Bad", "platform": "windows"})
+	want(st, 401, m, "wrong passphrase")
+	relayed := prove(signing2, proof.Session, "smoke", nil)
+	relayed["spki"] = b64(random(32))
+	st, m, _ = api("POST", "/v2/sessions", "", map[string]any{"username": "smoke", "proof": relayed, "deviceName": "Bad", "platform": "windows"})
+	want(st, 421, m, "a proof made for another server")
+	good := prove(signing2, proof.Session, "smoke", nil)
+	st, m, err = api("POST", "/v2/sessions", "", map[string]any{"username": "smoke", "proof": good, "deviceName": "Smoke PC", "platform": "windows"})
 	check(err)
 	want(st, 200, m, "sign in")
 	tokenB := m["token"].(string)
-	step("second device signed in after prelogin (wrong key refused)")
-	st, m, _ = api("GET", "/v1/bundle", tokenB, nil)
+	st, m, _ = api("POST", "/v2/sessions", "", map[string]any{"username": "smoke", "proof": good, "deviceName": "Bad", "platform": "windows"})
+	want(st, 409, m, "a proof used twice")
+	step("second device signed in after prelogin (a wrong passphrase, a proof for another server and a used proof are refused)")
+	st, m, _ = api("GET", "/v2/bundle", tokenB, nil)
 	want(st, 200, m, "get bundle")
 	n, _ := base64.StdEncoding.DecodeString(m["nonce"].(string))
 	ct, _ := base64.StdEncoding.DecodeString(m["ciphertext"].(string))
 	block, _ := aes.NewCipher(master2)
 	g, _ := cipher.NewGCM(block)
-	if pt, err := g.Open(nil, n, ct, []byte("saker-sync v1 bundle")); err != nil || !bytes.Equal(pt, bundle) {
+	if pt, err := g.Open(nil, n, ct, []byte("saker-sync v2 bundle")); err != nil || !bytes.Equal(pt, bundle) {
 		check(errors.New("device 2 can't decrypt the bundle"))
 	}
 	step("device 2 decrypts the key bundle")
 	bn = random(12)
-	st, m, _ = api("PUT", "/v1/bundle", tokenB, map[string]any{"nonce": b64(bn), "ciphertext": b64(vectors.Seal(master2, bn, []byte("saker-sync v1 bundle"), bundleAt(5))), "revision": 5})
+	st, m, _ = api("PUT", "/v2/bundle", tokenB, map[string]any{"nonce": b64(bn), "ciphertext": b64(vectors.Seal(master2, bn, []byte("saker-sync v2 bundle"), bundleAt(5))), "revision": 5})
 	want(st, 409, m, "bundle with a wrong revision")
-	st, m, _ = api("PUT", "/v1/bundle", tokenB, map[string]any{"nonce": b64(bn), "ciphertext": b64(vectors.Seal(master2, bn, []byte("saker-sync v1 bundle"), bundleAt(2))), "revision": 2})
+	st, m, _ = api("PUT", "/v2/bundle", tokenB, map[string]any{"nonce": b64(bn), "ciphertext": b64(vectors.Seal(master2, bn, []byte("saker-sync v2 bundle"), bundleAt(2))), "revision": 2})
 	want(st, 200, m, "put bundle")
 	step("bundle revision 2 stored (a skipped revision gets 409)")
 
 	// ---- events: device 1 listens, device 2 writes
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	req, _ := http.NewRequestWithContext(ctx, "GET", base+"/v1/events", nil)
+	req, _ := http.NewRequestWithContext(ctx, "GET", base+"/v2/events", nil)
 	req.Header.Set("Authorization", "Bearer "+tokenA)
 	evClient := &http.Client{Transport: client.Transport}
 	ev, err := evClient.Do(req)
@@ -261,20 +296,20 @@ func main() {
 	time.Sleep(200 * time.Millisecond)
 
 	recID, _ := vectors.RecordID(idKey, "readingList", "https://webkit.org/")
-	payload := []byte(`{"v":1,"changed":"1765595700000-0000-x","title":"WebKit","url":"https://webkit.org/","added":"2026-12-13T03:15:00Z","read":false}`)
+	payload := []byte(`{"v":2,"key":"https://webkit.org/","changed":"1765595700000-0000-x","title":"WebKit","url":"https://webkit.org/","added":"2026-12-13T03:15:00Z","read":false}`)
 	rn := random(12)
 	aad := "saker-sync v1|" + space + "|readingList|" + recID
 	visit := "0f1e2d3c-4b5a-4968-8776-655443322110"
-	tomb := []byte(`{"v":1,"changed":"1765595700001-0000-x","deleted":true}`)
+	tomb := []byte(`{"v":2,"changed":"1765595700001-0000-x","deleted":true}`)
 	tn := random(12)
 	records := []any{
 		map[string]any{"space": space, "collection": "readingList", "id": recID, "nonce": b64(rn), "ciphertext": b64(vectors.Seal(dataKey, rn, []byte(aad), payload))},
 		map[string]any{"space": space, "collection": "history", "id": visit, "deleted": true, "nonce": b64(tn),
 			"ciphertext": b64(vectors.Seal(dataKey, tn, []byte("saker-sync v1|"+space+"|history|"+visit), tomb))},
 	}
-	st, m, _ = api("POST", "/v1/records", tokenB, map[string]any{"records": records, "bundleRevision": 1})
+	st, m, _ = api("POST", "/v2/records", tokenB, map[string]any{"records": records, "bundleRevision": 1})
 	want(st, 409, m, "records encrypted with an older bundle")
-	st, m, err = api("POST", "/v1/records", tokenB, map[string]any{"records": records, "bundleRevision": 2})
+	st, m, err = api("POST", "/v2/records", tokenB, map[string]any{"records": records, "bundleRevision": 2})
 	check(err)
 	want(st, 200, m, "post records")
 	step("device 2 uploaded an encrypted Reading List record and an encrypted deletion (cursor %v; an older bundle revision gets 409)", m["cursor"])
@@ -284,7 +319,7 @@ func main() {
 	case <-time.After(10 * time.Second):
 		check(errors.New("no change event"))
 	}
-	st, m, _ = api("GET", "/v1/records?since=0", tokenA, nil)
+	st, m, _ = api("GET", "/v2/records?since=0", tokenA, nil)
 	want(st, 200, m, "get records")
 	recs := m["records"].([]any)
 	first := recs[0].(map[string]any)
@@ -303,11 +338,11 @@ func main() {
 		check(fmt.Errorf("device 1 couldn't authenticate the deletion: %v %v", err, second))
 	}
 	step("device 1 read and decrypted it (cursor %v, bundleRevision %v, oldest %v)", m["cursor"], m["bundleRevision"], m["oldest"])
-	st, _, _ = api("GET", "/v1/devices", tokenA, nil)
+	st, _, _ = api("GET", "/v2/devices", tokenA, nil)
 	want(st, 200, nil, "list devices")
-	st, m, _ = api("DELETE", "/v1/sessions/current", tokenB, nil)
+	st, m, _ = api("DELETE", "/v2/sessions/current", tokenB, nil)
 	want(st, 204, m, "sign out")
-	st, m, _ = api("GET", "/v1/bundle", tokenB, nil)
+	st, m, _ = api("GET", "/v2/bundle", tokenB, nil)
 	want(st, 401, m, "signed-out token")
 	step("device 2 signed out; its token no longer works")
 	fmt.Println("smoke test passed")

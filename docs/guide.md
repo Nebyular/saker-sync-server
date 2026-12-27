@@ -1,11 +1,11 @@
 # Saker Sync Server: the full guide
 
-The reference server for [Saker Sync](sync/saker-sync-v1.md): keeps your Saker
+The reference server for [Saker Sync](sync/saker-sync-v1.md) ([version 2 changes](sync/saker-sync-v2.md)): keeps your Saker
 favourites, Reading List, history, open tabs, settings and extension list the same on your
 Macs and PCs. You host it yourself. It stores only ciphertext: everything is encrypted on
 your devices with a key from your passphrase, which the server never sees.
 
-One program, one SQLite file. Typically one person runs it for their own devices and
+It's one program with one SQLite file. Usually one person runs it for their own devices and
 invites family members.
 
 - [Run it with Docker](#docker)
@@ -159,7 +159,7 @@ Automatic backups stop until the new admin sets a passphrase for them.
 <a id="internet"></a>
 ## Reaching it from the internet safely
 
-The server is built to face the internet directly, but expose as little as you need:
+The server is built to face the internet directly, but expose only what you need:
 
 - **Only from home?** Keep “on this network only”, and use a VPN (WireGuard, Tailscale) when
   away. Nothing is exposed.
@@ -168,27 +168,32 @@ The server is built to face the internet directly, but expose as little as you n
   renews a Let's Encrypt certificate itself (TLS-ALPN on port 443; for http-01 also forward
   port 80 and set `SAKER_SYNC_HTTP_ADDR=:80` or `:8080`). Plain HTTP is used only for that
   challenge; everything else on it is redirected.
-- **Behind a reverse proxy** (Caddy, nginx, Traefik): choose “behind my own reverse proxy”;
-  Saker Sync then serves plain HTTP for the proxy. The proxy's address must be listed as a
-  **trusted proxy** (`127.0.0.1` if it runs on the same machine): setup and Settings refuse
-  proxy mode without one, and the server won't start without one. In proxy mode Saker Sync
-  **answers only the trusted proxies**: connections from any other address are closed before
-  anything is read (loopback may still read `GET /v1/info`, for `saker-sync healthcheck`).
-  Each request must say who the client is: the proxy must **set** `X-Forwarded-For` to the
-  address it saw, not append to one the client sent (nginx:
-  `proxy_set_header X-Forwarded-For $remote_addr;`; Caddy does this itself). Requests from a
-  trusted proxy without a usable `X-Forwarded-For` get **400** (`Forwarded` isn't read), in
-  any mode; requests with forwarded headers from anyone else are refused by the admin pages.
-  Trusted proxies must be private addresses no wider than /16 (IPv6 /48), unless you set
-  `SAKER_SYNC_TRUSTED_PROXIES_UNCHECKED=1`. **Every host in a listed network can choose the
-  client address it reports**, for the admin check and the rate limits, so list the proxy's
-  own address rather than a subnet wherever you can. Trusting `127.0.0.1` trusts every program
-  on the server's machine. In proxy mode Saker Sync listens on
-  `127.0.0.1:8443` unless `SAKER_SYNC_ADDR` says otherwise (in Docker, use a private
-  container network with a fixed address for the proxy, trust only that address, and don't
-  publish the port). Example (Caddy):
-  `sync.example.com { reverse_proxy 127.0.0.1:8443 }` with `SAKER_SYNC_TLS=proxy` and
-  `SAKER_SYNC_TRUSTED_PROXIES=127.0.0.1`. Make sure the proxy passes `/v1/events` unbuffered.
+- **Behind a reverse proxy** (Caddy, nginx, Traefik): choose “behind my own reverse proxy”
+  and enter every address your devices use (`https://sync.example.com`): sign-ins count only
+  for those, and new versions of Saker can't sign in until there is one.
+  Saker Sync then serves plain HTTP for the proxy.
+  - **Trusted proxies:** list the proxy's address as a trusted proxy (`127.0.0.1` if it runs on
+    the same machine). Setup and Settings refuse proxy mode without one, and the server won't
+    start without one. In proxy mode Saker Sync **answers only the trusted proxies**: connections
+    from any other address are closed before anything is read (loopback may still read
+    `GET /v1/info`, for `saker-sync healthcheck`).
+  - **What to trust:** trusted proxies must be private addresses no wider than /16 (IPv6 /48),
+    unless you set `SAKER_SYNC_TRUSTED_PROXIES_UNCHECKED=1`. **Every host in a listed network can
+    choose the client address it reports**, for the admin check and the rate limits, so list the
+    proxy's own address rather than a subnet wherever you can. Trusting `127.0.0.1` trusts every
+    program on the server's machine.
+  - **The client's address:** the proxy must **set** `X-Forwarded-For` to the address it saw, not
+    append to one the client sent (nginx: `proxy_set_header X-Forwarded-For $remote_addr;`; Caddy
+    does this itself). In any mode, requests from a trusted proxy without a usable
+    `X-Forwarded-For` get **400** (`Forwarded` isn't read), and the admin pages refuse requests
+    with forwarded headers from anyone else.
+  - **Listening address:** in proxy mode Saker Sync listens on `127.0.0.1:8443` unless
+    `SAKER_SYNC_ADDR` says otherwise. In Docker, use a private container network with a fixed
+    address for the proxy, trust only that address, and don't publish the port.
+  - **Events:** make sure the proxy passes `/v1/events` and `/v2/events` unbuffered.
+  - **Example (Caddy):** `sync.example.com { reverse_proxy 127.0.0.1:8443 }` with
+    `SAKER_SYNC_TLS=proxy`, `SAKER_SYNC_TRUSTED_PROXIES=127.0.0.1` and
+    `SAKER_SYNC_ADDRESSES=https://sync.example.com`.
 
 Whatever you choose:
 
@@ -247,7 +252,15 @@ The overview reports a newer release (it never installs one). To upgrade:
 - **Windows:** stop the service, replace `C:\Program Files\Saker Sync\saker-sync.exe`, start it.
 - **Program:** stop it, replace the file, start it.
 
-Make a backup first. The database schema is upgraded in place on start.
+Make a backup before you replace the program, because the older version can't restore a backup made by
+a newer one. The database schema is upgraded in place when the server starts.
+
+**From 0.1.0 to 0.1.1:** a 0.1.0 server can't open the database afterwards, so going back means
+restoring the backup. New accounts use version 2 of the sync protocol. Existing ones go on
+working with the apps they have until their owner moves them in Saker for macOS (Settings ›
+Sync); from then on every device needs a version of Saker that speaks version 2. The Users page
+marks the accounts still on version 1 with "Needs update". Behind a reverse proxy, also enter your devices'
+addresses in Settings › Connection.
 
 <a id="configuration"></a>
 ## Configuration
@@ -263,6 +276,7 @@ The web app writes `config.json` in the data folder. These environment variables
 | `SAKER_SYNC_DOMAIN` | domain for Let's Encrypt (or the proxy's public name) |
 | `SAKER_SYNC_ADMIN_NETWORKS` | comma-separated addresses or networks allowed to reach `/admin` |
 | `SAKER_SYNC_TRUSTED_PROXIES` | comma-separated proxy addresses whose `X-Forwarded-For` is believed; required with `SAKER_SYNC_TLS=proxy`, and then the only addresses answered |
+| `SAKER_SYNC_ADDRESSES` | comma-separated addresses devices use, for example `https://sync.example.com`; needed behind a reverse proxy |
 | `SAKER_SYNC_HTTP_ADDR` | plain-HTTP address for Let's Encrypt http-01, for example `:80` |
 | `SAKER_SYNC_CERT_FILE`, `SAKER_SYNC_KEY_FILE` | PEM files for `files` mode (reloaded when they change) |
 | `SAKER_SYNC_LOG_LEVEL` | `error`, `warn`, `info` or `debug` |
@@ -298,8 +312,7 @@ spec for the threat model. Hardening (spec section 10.5):
 
 - **TLS** 1.2 or later (1.3 preferred), ECDHE with AES-GCM or ChaCha20-Poly1305 only; HSTS on
   every response; plain HTTP only for ACME challenges. The self-signed certificate doesn't name
-  the machine or its addresses. The self-signed certificate keeps its key
-  across renewals, so devices' pins stay valid.
+  the machine or its addresses, and it keeps its key across renewals, so devices' pins stay valid.
 - **Timeouts and sizes:** read-header 10 s, read 60 s, write 60 s (event streams set a deadline
   per write), idle 30 s; headers 16 KiB; request bodies capped before they're read. At most 4
   writes and 4 record reads per account at once; bodies are reserved as they arrive (32 MiB in
@@ -309,25 +322,29 @@ spec for the threat model. Hardening (spec section 10.5):
   64 KiB/s after 10 seconds, or the request is cut off. At most 32 requests at once on one HTTP/2
   connection. Large deletions go in batches, so they don't hold up other accounts.
 - **Rate limits:** per address on sign-in, prelogin, account creation, invite codes, setup
-  codes, unknown tokens and admin sign-in, with lockouts that double each time. Sign-in
-  failures lock a username only from the address they came from (10 in 10 minutes: 15
-  minutes, then 30, 60…); failures from many addresses only slow that username down, so nobody
-  can lock its owner out. The admin sign-in works the same way: failures lock the address (5 in
-  15 minutes), and failures for the admin's username from many addresses only slow it down. A
-  browser the admin has signed in with before has a limit of its own, so others at its address
-  can't lock it out. Wrong authenticator codes with the right password (10 in a day, from
-  anywhere) lock authenticator codes for a while; recovery codes still work. IPv6 clients are
-  also limited per /48. Passphrase changes and account deletion: 5 an hour per account, counted
-  once the passphrase is right; wrong ones count per device. Each invite allows 5 refused
-  attempts (such as a taken username). At most 8 event connections per account, 256 in all,
-  and 1024 connections at once, at most 64 from one address or IPv6 /64 and 256 from one IPv6
-  /48 or IPv4 /24, where a new connection closes the one idle longest (trusted proxies, and
-  loopback in proxy mode, aren't capped; behind a proxy the same numbers cap each client's
-  requests in progress); when all are open, a new client closes the connection idle longest, or
-  one whose request has moved nothing for 45 seconds. Unknown tokens lock out only requests
-  without a valid token, per address and per IPv6 /48. A full limit table forgets its least
-  recently active entry that isn't locked, so a flood neither locks out new addresses nor frees
-  anyone from a lock.
+  codes, unknown tokens and admin sign-in, with lockouts that double each time. IPv6 clients are
+  also limited per /48.
+  - Users: sign-in failures lock a username only from the address they came from (10 in 10
+    minutes: 15 minutes, then 30, 60…). Failures from many addresses only slow that username down,
+    so nobody can lock its owner out.
+  - Admin: failures lock the address (5 in 15 minutes), and failures for the admin's username from
+    many addresses only slow it down. A browser the admin has signed in with before has a limit of
+    its own, so others at its address can't lock it out. Wrong authenticator codes with the right
+    password (10 in a day, from anywhere) lock authenticator codes for a while; recovery codes
+    still work.
+  - Accounts: 5 passphrase changes and account deletions an hour per account, counted once the
+    passphrase is right; wrong ones count per device. Each invite allows 5 refused attempts (such
+    as a taken username).
+  - Tokens: unknown tokens lock out only requests without a valid token, per address and per IPv6
+    /48.
+  - A full limit table forgets its least recently active entry that isn't locked, so a flood
+    neither locks out new addresses nor frees anyone from a lock.
+- **Connections:** at most 8 event connections per account and 256 in all, and 1024 connections at
+  once. One address or IPv6 /64 may have 64, and one IPv6 /48 or IPv4 /24 may have 256; past that,
+  a new connection closes the one idle longest. Trusted proxies, and loopback in proxy mode, aren't
+  capped; behind a proxy the same numbers cap each client's requests in progress. When all 1024 are
+  open, a new client closes the connection idle longest, or one whose request has moved nothing for
+  45 seconds.
 - **Quotas:** every record, deletions included, counts its ciphertext plus 256 bytes and its
   names against the account's storage until it's purged; at most 50 devices and 1000 deleted
   spaces per account; writes are refused when the disk is nearly full. New accounts and
@@ -367,7 +384,7 @@ go run ./cmd/vectors        # regenerates docs/sync/test-vectors.json (a test ch
 # Release builds (static, reproducible):
 for t in linux/amd64 linux/arm64 darwin/arm64 windows/amd64 windows/arm64; do
   GOOS=${t%/*} GOARCH=${t#*/} CGO_ENABLED=0 go build -trimpath \
-    -ldflags="-s -w -buildid= -X main.version=0.1.0" -o dist/ ./cmd/saker-sync
+    -ldflags="-s -w -buildid= -X main.version=0.1.1" -o dist/ ./cmd/saker-sync
 done
 (cd dist && shasum -a 256 * > SHA256SUMS)
 

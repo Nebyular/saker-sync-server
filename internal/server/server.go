@@ -55,7 +55,7 @@ type Options struct {
 	Ready func(addr net.Addr)
 }
 
-// Handler builds the HTTP handler for an app: the API at /v1/, the admin app at
+// Handler builds the HTTP handler for an app: the API at /v1/ and /v2/, the admin app at
 // /admin, nothing else. Every response goes through the security-header and
 // logging middleware.
 func Handler(a *app.App, hub *api.Hub) (http.Handler, error) {
@@ -64,7 +64,9 @@ func Handler(a *app.App, hub *api.Hub) (http.Handler, error) {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/v1/", api.New(a, hub))
+	h := api.New(a, hub)
+	mux.Handle("/v1/", h)
+	mux.Handle("/v2/", h)
 	mux.Handle("/admin", ad)
 	mux.Handle("/admin/", ad)
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {

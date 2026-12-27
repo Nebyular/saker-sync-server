@@ -90,7 +90,7 @@ func TestSetupGating(t *testing.T) {
 		t.Fatalf("invite page: %s", truncate(r.Body))
 	}
 	// The invite works for the API.
-	mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("mum", string(inv[1]), randBytes(32))), 201)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("mum", string(inv[1]), randBytes(32))), 201)
 }
 
 func (e *env) ipKey() string { return "loopback" }

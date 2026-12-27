@@ -111,3 +111,37 @@ func FuzzDecodeRecords(f *testing.F) {
 		}
 	})
 }
+
+var (
+	pub65  = "BGsX0fLhLEJH+Lzm5WOkQPJ3A32BLeszoPShOUXYmMKWT+NC4v4af5uO5+tKfA+eFivOM1drMV7Oy7ZAaDe/UfU="
+	proofJ = `{"challenge":"` + c32 + `","host":"nas.local:8443","spki":"` + k32 + `","signature":"` + base64.StdEncoding.EncodeToString(make([]byte, 64)) + `"}`
+	kdfJ   = `{"salt":"` + s16 + `","memory":65536,"iterations":3}`
+)
+
+func okProof(p proofParams) bool {
+	return len(p.Challenge) >= 16 && len(p.Challenge) <= 256 && len(p.SPKI) == 32 && len(p.Signature) == 64 && p.Host != "" && len(p.Host) <= 300
+}
+
+func FuzzDecodeV2(f *testing.F) {
+	bundle := `{"nonce":"` + n12 + `","ciphertext":"` + c32 + `","revision":2}`
+	seeds(f, `{"username":"alice","invite":"ABCD","publicKey":"`+pub65+`","kdf":`+kdfJ+`,"bundle":`+bundle+`,"proof":`+proofJ+`,"deviceName":"PC","platform":"windows"}`,
+		`{"authKey":"`+k32+`","publicKey":"`+pub65+`","kdf":`+kdfJ+`,"bundle":`+bundle+`}`)
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if r, err := decodeCreateAccountV2(data, 1024); err == nil &&
+			(!usernameRE.MatchString(r.Username) || len(r.PublicKey) != 65 || len(r.KDF.Salt) != 16 || len(r.Bundle.Ciphertext) > 1024 || !okProof(r.Proof)) {
+			t.Fatalf("accepted %+v", r)
+		}
+		if r, err := decodeSessionV2(data); err == nil && (!usernameRE.MatchString(r.Username) || !okProof(r.Proof) || r.DeviceName == "") {
+			t.Fatalf("accepted %+v", r)
+		}
+		for _, upgrade := range []bool{true, false} {
+			r, err := decodeCredentials(data, 1024, upgrade)
+			if err == nil && (len(r.PublicKey) != 65 || len(r.Bundle.Ciphertext) > 1024 || upgrade && len(r.AuthKey) != 32 || !upgrade && !okProof(r.Proof)) {
+				t.Fatalf("accepted %+v", r)
+			}
+		}
+		if p, err := decodeProof(data); err == nil && !okProof(p) {
+			t.Fatalf("accepted %+v", p)
+		}
+	})
+}

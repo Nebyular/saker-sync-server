@@ -54,6 +54,8 @@ type Provider struct {
 	acme     *autocert.Manager
 	domain   string
 
+	keys keyLog
+
 	mu       sync.Mutex
 	files    *tls.Certificate
 	filesMod time.Time
@@ -122,7 +124,76 @@ func (p *Provider) TLSConfig() *tls.Config {
 	return tc
 }
 
+// keyLog notes the public keys the server presents.
+type keyLog struct {
+	mu   sync.Mutex
+	now  map[string][32]byte    // by kind of certificate: the key presented last
+	last map[[32]byte]time.Time // when each was presented last
+}
+
+// keyMemory is how long a replaced key still counts as the server's: a client
+// may have connected under the old certificate, and can resume that session,
+// certificate included, for up to 7 days.
+const keyMemory = 8 * 24 * time.Hour
+
+// NotePresented records a certificate's key; kind is where the certificate comes from.
+func (p *Provider) NotePresented(kind string, c *x509.Certificate) {
+	sum, now := sha256.Sum256(c.RawSubjectPublicKeyInfo), time.Now()
+	k := &p.keys
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.now == nil {
+		k.now, k.last = map[string][32]byte{}, map[[32]byte]time.Time{}
+	}
+	if old, ok := k.now[kind]; ok && old != sum {
+		k.last[old] = now // presented until now
+	}
+	k.now[kind], k.last[sum] = sum, now
+	for s, t := range k.last {
+		if now.Sub(t) > keyMemory {
+			delete(k.last, s)
+		}
+	}
+}
+
+// Presents reports whether spki, a SHA-256, is a key the server presents, or
+// presented in the last 8 days.
+func (p *Provider) Presents(spki []byte) bool {
+	if len(spki) != 32 {
+		return false
+	}
+	sum, k := [32]byte(spki), &p.keys
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	for _, s := range k.now {
+		if s == sum {
+			return true
+		}
+	}
+	t, ok := k.last[sum]
+	return ok && time.Since(t) <= keyMemory
+}
+
 func (p *Provider) getCertificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
+	c, err := p.certificate(hello)
+	if err != nil || slices.Contains(hello.SupportedProtos, acme.ALPNProto) {
+		return c, err // not an ACME challenge's certificate
+	}
+	leaf := c.Leaf
+	if leaf == nil {
+		if leaf, err = x509.ParseCertificate(c.Certificate[0]); err != nil {
+			return nil, err
+		}
+	}
+	kind := p.mode
+	if c == p.self {
+		kind = config.TLSSelfSigned
+	}
+	p.NotePresented(kind, leaf)
+	return c, nil
+}
+
+func (p *Provider) certificate(hello *tls.ClientHelloInfo) (*tls.Certificate, error) {
 	switch p.mode {
 	case config.TLSACME:
 		name := strings.TrimSuffix(strings.ToLower(hello.ServerName), ".")

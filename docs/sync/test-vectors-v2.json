@@ -1,0 +1,368 @@
+{
+  "spec": "docs/sync/saker-sync-v2.md",
+  "notes": [
+    "Only what version 2 changes. test-vectors.json still applies to record encryption, record ids, stamps and URL normalisation.",
+    "Fixed nonces, salts, keys and challenges are for these vectors only. Real clients MUST use random ones.",
+    "salt = HKDF-SHA256(ikm = kdfSalt, salt = empty, info = 'saker-sync v2 salt|' + lower-case username, 16). stretched = Argon2id with that salt.",
+    "signingKey is the first of HKDF-SHA256(stretched, info = 'saker-sync v2 sign|<n>', 32), n = 0, 1, ..., that is from 1 to the P-256 group order minus 1.",
+    "A proof's message is each field in order (label, purpose, lower-case username, host, SPKI SHA-256, challenge, detail), each after its length as 4 big-endian bytes.",
+    "Signatures are ECDSA P-256 with SHA-256, as r then s, 32 bytes each. Clients may sign with a random nonce, so compare by verifying, not byte for byte.",
+    "publicKey is the 65-byte uncompressed point (0x04, x, y)."
+  ],
+  "keys": [
+    {
+      "name": "default parameters",
+      "username": "alex",
+      "passphrase": "correct horse battery staple",
+      "passphraseNfcUtf8Hex": "636f727265637420686f727365206261747465727920737461706c65",
+      "kdfSaltBase64": "AAECAwQFBgcICQoLDA0ODw==",
+      "memoryKiB": 65536,
+      "iterations": 3,
+      "saltHex": "b1d17c2c876f384a4deea12955bb56ea",
+      "stretchedHex": "5471a704479456103801d56131ae34ba7d44190b6e9b8ebf3366fb2b62620b64",
+      "masterKeyHex": "6132b1dc865cddf80a2576ddcc351201f23889edd8741fb89df549788bea76dd",
+      "signingKeyHex": "46cc6cd688d69ddb8cda5423855a752d52ad04163e30c869cd722b5a9b4581de",
+      "publicKeyBase64": "BOed/S3fbnKUxwgsWhCaoPtbf7mdfjwXJcXWBoMZxpnbWAAxXTAvBBAjhgSAppKMbne99G0BcO3HgUxXxGVbIGI="
+    },
+    {
+      "name": "the username's case doesn't matter",
+      "username": "Alex",
+      "passphrase": "correct horse battery staple",
+      "passphraseNfcUtf8Hex": "636f727265637420686f727365206261747465727920737461706c65",
+      "kdfSaltBase64": "AAECAwQFBgcICQoLDA0ODw==",
+      "memoryKiB": 65536,
+      "iterations": 3,
+      "saltHex": "b1d17c2c876f384a4deea12955bb56ea",
+      "stretchedHex": "5471a704479456103801d56131ae34ba7d44190b6e9b8ebf3366fb2b62620b64",
+      "masterKeyHex": "6132b1dc865cddf80a2576ddcc351201f23889edd8741fb89df549788bea76dd",
+      "signingKeyHex": "46cc6cd688d69ddb8cda5423855a752d52ad04163e30c869cd722b5a9b4581de",
+      "publicKeyBase64": "BOed/S3fbnKUxwgsWhCaoPtbf7mdfjwXJcXWBoMZxpnbWAAxXTAvBBAjhgSAppKMbne99G0BcO3HgUxXxGVbIGI="
+    },
+    {
+      "name": "another username, same salt and passphrase",
+      "username": "sam",
+      "passphrase": "correct horse battery staple",
+      "passphraseNfcUtf8Hex": "636f727265637420686f727365206261747465727920737461706c65",
+      "kdfSaltBase64": "AAECAwQFBgcICQoLDA0ODw==",
+      "memoryKiB": 65536,
+      "iterations": 3,
+      "saltHex": "212eaed80c753485604e6ad71f91f39d",
+      "stretchedHex": "ebdd4993908cd812ac4cac3530f04de71dfff8af09bc13b706acac98a503f712",
+      "masterKeyHex": "b1dc42b1f2e28d568a7e0ca7954a3573bd8af359c824fe35b50b8a9064b99447",
+      "signingKeyHex": "aaae0cbfc948944f97966da280126cc0969de0ea7945d31e7147fbffc543f576",
+      "publicKeyBase64": "BFkIX46gWVyhGPDfoFF51nKKMUo0mn7i2fCBlVWqI7xYLbSNFgQnFwLfxI6w7F0r9sLRJCa89BF/aT74dxT5oPE="
+    },
+    {
+      "name": "nfc, stronger parameters",
+      "username": "alex@example.com",
+      "passphrase": "Café au lait, s'il vous plaît",
+      "passphraseNfcUtf8Hex": "436166c3a9206175206c6169742c207327696c20766f757320706c61c3ae74",
+      "kdfSaltBase64": "EBESExQVFhcYGRobHB0eHw==",
+      "memoryKiB": 98304,
+      "iterations": 4,
+      "saltHex": "9201cc25f3e2d3bc56a3009dd9ae7276",
+      "stretchedHex": "89aa7ec3b5f22bd72f8b56f784dcb8d7f8fc30416bef2a3f14ace036d3c2b108",
+      "masterKeyHex": "581b12aafb493c306dc7714a2fb85a3bd52b459d948e5d0294cdfd467b54020c",
+      "signingKeyHex": "a3cc33247346d1ef39f695269283237b9f08ca126fe4a36ff1645a71b9db539d",
+      "publicKeyBase64": "BMH/IH0bJmt9Y8ne5peDPbRARhgqRPJdZI5GHknSotH+rG3r2Cu5ahZpsZKz/J2MbBKgma28LhXGfW4G9v4jmVs="
+    }
+  ],
+  "signingKeyRange": [
+    {
+      "candidateHex": "0000000000000000000000000000000000000000000000000000000000000000",
+      "valid": false
+    },
+    {
+      "candidateHex": "0000000000000000000000000000000000000000000000000000000000000001",
+      "valid": true
+    },
+    {
+      "candidateHex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632550",
+      "valid": true
+    },
+    {
+      "candidateHex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551",
+      "valid": false
+    },
+    {
+      "candidateHex": "ffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632552",
+      "valid": false
+    },
+    {
+      "candidateHex": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+      "valid": false
+    }
+  ],
+  "hosts": [
+    {
+      "address": "https://nas.local:8443/",
+      "host": "nas.local:8443"
+    },
+    {
+      "address": "https://Sync.Example.COM/",
+      "host": "sync.example.com:443"
+    },
+    {
+      "address": "https://sync.example.com:443",
+      "host": "sync.example.com:443"
+    },
+    {
+      "address": "https://192.168.1.20:8443/",
+      "host": "192.168.1.20:8443"
+    },
+    {
+      "address": "https://[2001:DB8:0:0::1]:8443/",
+      "host": "[2001:db8::1]:8443"
+    },
+    {
+      "address": "https://xn--bcher-kva.example/",
+      "host": "xn--bcher-kva.example:443"
+    }
+  ],
+  "proofs": [
+    {
+      "purpose": "create",
+      "username": "Alex",
+      "host": "nas.local:8443",
+      "spkiSha256Hex": "7193910af8dc5b2c7cf5267236cba60e9137d53b2df2fa57e8061ee64dbe807f",
+      "challengeBase64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVlc=",
+      "detailBase64": "BOed/S3fbnKUxwgsWhCaoPtbf7mdfjwXJcXWBoMZxpnbWAAxXTAvBBAjhgSAppKMbne99G0BcO3HgUxXxGVbIGI=",
+      "signingKeyHex": "46cc6cd688d69ddb8cda5423855a752d52ad04163e30c869cd722b5a9b4581de",
+      "publicKeyBase64": "BOed/S3fbnKUxwgsWhCaoPtbf7mdfjwXJcXWBoMZxpnbWAAxXTAvBBAjhgSAppKMbne99G0BcO3HgUxXxGVbIGI=",
+      "messageHex": "0000001373616b65722d73796e632076322070726f6f660000000663726561746500000004616c65780000000e6e61732e6c6f63616c3a38343433000000207193910af8dc5b2c7cf5267236cba60e9137d53b2df2fa57e8061ee64dbe807f00000038202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50515253545556570000004104e79dfd2ddf6e7294c7082c5a109aa0fb5b7fb99d7e3c1725c5d6068319c699db5800315d302f041023860480a6928c6e77bdf46d0170edc7814c57c4655b2062",
+      "signatureBase64": "+keQneMUwdC0gOCFHxiAdx/f3JFrppUOkY6aoO90OGc2la/Ups2/mGd4DzI6XpJLvJeN0B4qL89eeQY4XCLrRA=="
+    },
+    {
+      "purpose": "session",
+      "username": "Alex",
+      "host": "nas.local:8443",
+      "spkiSha256Hex": "7193910af8dc5b2c7cf5267236cba60e9137d53b2df2fa57e8061ee64dbe807f",
+      "challengeBase64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVlc=",
+      "detailBase64": "",
+      "signingKeyHex": "46cc6cd688d69ddb8cda5423855a752d52ad04163e30c869cd722b5a9b4581de",
+      "publicKeyBase64": "BOed/S3fbnKUxwgsWhCaoPtbf7mdfjwXJcXWBoMZxpnbWAAxXTAvBBAjhgSAppKMbne99G0BcO3HgUxXxGVbIGI=",
+      "messageHex": "0000001373616b65722d73796e632076322070726f6f660000000773657373696f6e00000004616c65780000000e6e61732e6c6f63616c3a38343433000000207193910af8dc5b2c7cf5267236cba60e9137d53b2df2fa57e8061ee64dbe807f00000038202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565700000000",
+      "signatureBase64": "7qgXAhYQFAkOBz9OROlo3wmBkoaCeofEz6YVUWWpTQsC8gFk1wDLErl/PrpbMm4qlO3zv+MgB2LvWeFlg9iHHQ=="
+    },
+    {
+      "purpose": "session",
+      "username": "Alex",
+      "host": "sync.example.com:443",
+      "spkiSha256Hex": "7f9789baeb7c0297f0f469696320bacee51f83a46fbb50a18001727659369395",
+      "challengeBase64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVlc=",
+      "detailBase64": "",
+      "signingKeyHex": "46cc6cd688d69ddb8cda5423855a752d52ad04163e30c869cd722b5a9b4581de",
+      "publicKeyBase64": "BOed/S3fbnKUxwgsWhCaoPtbf7mdfjwXJcXWBoMZxpnbWAAxXTAvBBAjhgSAppKMbne99G0BcO3HgUxXxGVbIGI=",
+      "messageHex": "0000001373616b65722d73796e632076322070726f6f660000000773657373696f6e00000004616c65780000001473796e632e6578616d706c652e636f6d3a343433000000207f9789baeb7c0297f0f469696320bacee51f83a46fbb50a1800172765936939500000038202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565700000000",
+      "signatureBase64": "FaLH4ZexvxAlfBAu9/PgVeBRN4A8NQEK6yAfIk+26w6bsF55Ci0n2k4ZXl/Zj0973ZPqS6tzfktyMgqZEbNcuQ=="
+    },
+    {
+      "purpose": "passphrase",
+      "username": "Alex",
+      "host": "nas.local:8443",
+      "spkiSha256Hex": "7193910af8dc5b2c7cf5267236cba60e9137d53b2df2fa57e8061ee64dbe807f",
+      "challengeBase64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVlc=",
+      "detailBase64": "BMH/IH0bJmt9Y8ne5peDPbRARhgqRPJdZI5GHknSotH+rG3r2Cu5ahZpsZKz/J2MbBKgma28LhXGfW4G9v4jmVs=",
+      "signingKeyHex": "46cc6cd688d69ddb8cda5423855a752d52ad04163e30c869cd722b5a9b4581de",
+      "publicKeyBase64": "BOed/S3fbnKUxwgsWhCaoPtbf7mdfjwXJcXWBoMZxpnbWAAxXTAvBBAjhgSAppKMbne99G0BcO3HgUxXxGVbIGI=",
+      "messageHex": "0000001373616b65722d73796e632076322070726f6f660000000a7061737370687261736500000004616c65780000000e6e61732e6c6f63616c3a38343433000000207193910af8dc5b2c7cf5267236cba60e9137d53b2df2fa57e8061ee64dbe807f00000038202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f50515253545556570000004104c1ff207d1b266b7d63c9dee697833db44046182a44f25d648e461e49d2a2d1feac6debd82bb96a1669b192b3fc9d8c6c12a099adbc2e15c67d6e06f6fe23995b",
+      "signatureBase64": "+nA6f7iil0bWXFQcT1XEZjKgCZNREkDf8O5L4767R1vD86FM/bfAMpGVGquUwkcoHkkkRai2C0ZSR4lJtzc2EA=="
+    },
+    {
+      "purpose": "delete",
+      "username": "Alex",
+      "host": "nas.local:8443",
+      "spkiSha256Hex": "7193910af8dc5b2c7cf5267236cba60e9137d53b2df2fa57e8061ee64dbe807f",
+      "challengeBase64": "ICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj9AQUJDREVGR0hJSktMTU5PUFFSU1RVVlc=",
+      "detailBase64": "",
+      "signingKeyHex": "46cc6cd688d69ddb8cda5423855a752d52ad04163e30c869cd722b5a9b4581de",
+      "publicKeyBase64": "BOed/S3fbnKUxwgsWhCaoPtbf7mdfjwXJcXWBoMZxpnbWAAxXTAvBBAjhgSAppKMbne99G0BcO3HgUxXxGVbIGI=",
+      "messageHex": "0000001373616b65722d73796e632076322070726f6f660000000664656c65746500000004616c65780000000e6e61732e6c6f63616c3a38343433000000207193910af8dc5b2c7cf5267236cba60e9137d53b2df2fa57e8061ee64dbe807f00000038202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565700000000",
+      "signatureBase64": "Ryd/LWxvO5yosplS8PFF/y2k3/zWEib4AN+iUITASTn07NrP1+wjCL+WOAdz7/mjSpdOF496NWS8M9ygS/hVng=="
+    }
+  ],
+  "bundles": [
+    {
+      "name": "steady",
+      "masterKeyHex": "6132b1dc865cddf80a2576ddcc351201f23889edd8741fb89df549788bea76dd",
+      "nonceBase64": "sLGys7S1tre4ubq7",
+      "aad": "saker-sync v2 bundle",
+      "plaintext": "{\"revision\":1,\"spaces\":{\"8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b\":{\"dataKey\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"idKey\":\"gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=\"}},\"v\":2}",
+      "ciphertextBase64": "Q4oDcRXObJ6x4c214fxvAoi2sHDnIIn1fwK8a3ihXhiOrwsSTSihQaTAnmUN3/FXDW9J+/WJwR+pySUu/NycEkrzfKviiJJsn20x71JQsu4kOTslnqrFetaKC2YIOhUaNcUK2ZQMmRL3Jx/hjoX1tt0Hlt7QDgBVytsWyOdLYbcxhdH/va/bIT5AZY854LXbUecMT58W2ucF95ahNuZSjtpZsRC3W87GzYTK751ZAgZrzk2I5obBYHTaNss2EUs0wiA5CX3Y8fE="
+    },
+    {
+      "name": "during a rotation",
+      "masterKeyHex": "6132b1dc865cddf80a2576ddcc351201f23889edd8741fb89df549788bea76dd",
+      "nonceBase64": "wMHCw8TFxsfIycrL",
+      "aad": "saker-sync v2 bundle",
+      "plaintext": "{\"revision\":2,\"spaces\":{\"8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b\":{\"dataKey\":\"QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=\",\"dataKeyNext\":\"YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8=\",\"idKey\":\"gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8=\",\"idKeyNext\":\"oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=\",\"rotation\":{\"device\":\"d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\"started\":1765595700000}}},\"v\":2}",
+      "ciphertextBase64": "bMjJxZ7XQ+sPoElt3aK3/nhJci030/tDuCSuauKk+Vs8rOrK6Pxq/ojui+A8jZYVhVBm/Zm/D5XDZqvcXYn3sMPOXFsB8tQC+QvRmwd1o51nHnjvHtkeQK6DNaTJVyI/eLC74gcuBOdvTRXY3MVr5TVZmoiD26sbhjkBPdrMOSjNAeXnyK8lnGr6Alw+gpcFf+BUs9OYmOUFwLNAUB27Tw/EQ+O0syD1LkM1r40vrdy25NmjoV6g+ha+NClGuGKrVE0Uw+nMB8kXUvVn4E3odN+5Okx0A0D5QRhAw22vj9ODm2RJJM0vO1KEUN1tqxdElm/un84LSCgpG6WycPPNXIXy5BSRIA/wxCg6IR/T5tE3b2JNZ/XwhKcXH9uFIrnc94vRIFvPOarNmm6PBgTdtqmUmVPEoDq6M7+2XdQkSNVpNrOxuZRN2F+m9NtLz+Uu6XJoEQ7V0RNfj+3k2p1YQzajn1xyFVJJWCKRWKrCXmSL8u3EqYVEEqNj8Fkwxll3z7HKN5yvKeL4io5pvdU3LtpXZB/m"
+    }
+  ],
+  "records": [
+    {
+      "name": "a setting",
+      "dataKeyBase64": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=",
+      "space": "8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b",
+      "collection": "settings",
+      "id": "rgseus2pzqhybfqqw526fhzjwm",
+      "aad": "saker-sync v1|8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b|settings|rgseus2pzqhybfqqw526fhzjwm",
+      "nonceBase64": "EBESExQVFhcYGRob",
+      "plaintext": "{\"v\":2,\"changed\":\"1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\"key\":\"privacy.httpsOnly\",\"value\":true}",
+      "ciphertextBase64": "AhhL82yjOAHNzrc+jJ1rlD81tf4wJH8yTVn54etZgv3TxCLLQZdwnAMB0/wYuJDxZB35GkNldoYwd8WgGrmMBf3PphbwhJQq9vLElgkp6stDy74VkD1o34Z5SIFrBQWMOCSrGcsXSBqspXOGREHmIasgfUeV3FFxnsLrpq0ZQCHJKA==",
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8="
+    },
+    {
+      "name": "the same setting after a rotation",
+      "dataKeyBase64": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8=",
+      "space": "8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b",
+      "collection": "settings",
+      "id": "hbgcqs2rxytpskfk7huz2sqddd",
+      "aad": "saker-sync v1|8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b|settings|hbgcqs2rxytpskfk7huz2sqddd",
+      "nonceBase64": "ICEiIyQlJicoKSor",
+      "plaintext": "{\"v\":2,\"changed\":\"1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\"key\":\"privacy.httpsOnly\",\"value\":true}",
+      "ciphertextBase64": "7UwJC7IeCXL7utNvgYpftXIp7moOmRiv2HZ1QL7bDs0ibTD0Ir7OnUnJuDwwSbzx+Q1mTzir3qYxDChCtg2hwkFm267+uMSPywZSpJ3IEPR9qsrUuV0F6O4Mh3d7P1xvU6cSa/LR3rcvrFOCtR1ecvziBSQVVzhRvvMmk4Rg1/JVCA==",
+      "idKeyBase64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8="
+    },
+    {
+      "name": "a void record left at the old id",
+      "dataKeyBase64": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8=",
+      "space": "8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b",
+      "collection": "settings",
+      "id": "rgseus2pzqhybfqqw526fhzjwm",
+      "aad": "saker-sync v1|8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b|settings|rgseus2pzqhybfqqw526fhzjwm",
+      "nonceBase64": "MDEyMzQ1Njc4OTo7",
+      "plaintext": "{\"v\":2,\"changed\":\"1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\"deleted\":true,\"void\":true}",
+      "ciphertextBase64": "xdJKLBmUqoB13ljE+cveyc2UWiRu1peHLvxdigIodp0Jj6SeOi0JnFto8l6bxHFPWTMxWosyYi5+P/m74wDEz10R1VRXqHqGZ/65cmHUMFCrNm1tNdaGJu1Cr44pyIkEfvI4pD+++wnzBTvjFZT0PKw376xyaw=="
+    },
+    {
+      "name": "a deleted setting",
+      "dataKeyBase64": "YGFiY2RlZmdoaWprbG1ub3BxcnN0dXZ3eHl6e3x9fn8=",
+      "space": "8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b",
+      "collection": "settings",
+      "id": "hbgcqs2rxytpskfk7huz2sqddd",
+      "aad": "saker-sync v1|8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b|settings|hbgcqs2rxytpskfk7huz2sqddd",
+      "nonceBase64": "QEFCQ0RFRkdISUpL",
+      "plaintext": "{\"v\":2,\"changed\":\"1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\"key\":\"privacy.httpsOnly\",\"deleted\":true}",
+      "ciphertextBase64": "weGaUYiq+V/20isafy5vsj+N6bmC9fp+/4Rinu90l2Th0PDm4GvMaaUDEoE7csMicfpCmYlDTE4JQR2rRA89Cg9kcF4UhF0RngE3h2PL+tA2OCgcHmN6G5+18tR4eaIBw3m0C7d5Ls+IQzvAsaFL8vnvtm0h0VOlv3UUn8ScklgzaXPW",
+      "idKeyBase64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8="
+    },
+    {
+      "name": "an add-on",
+      "dataKeyBase64": "QEFCQ0RFRkdISUpLTE1OT1BRUlNUVVZXWFlaW1xdXl8=",
+      "space": "8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b",
+      "collection": "extensions",
+      "id": "agss2t3yk6sbm53myahrkafn6n",
+      "aad": "saker-sync v1|8b0e3f5a-6c1d-4e2b-9a7f-0c1d2e3f4a5b|extensions|agss2t3yk6sbm53myahrkafn6n",
+      "nonceBase64": "UFFSU1RVVldYWVpb",
+      "plaintext": "{\"v\":2,\"changed\":\"1765595700000-0000-d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d\",\"key\":\"firefox:{d634138d-c276-4fc8-924b-40a0ea21d284}\",\"kind\":\"firefox\",\"id\":\"{d634138d-c276-4fc8-924b-40a0ea21d284}\",\"name\":\"1Password – Password Manager\",\"enabled\":true,\"permissions\":[\"<all_urls>\",\"storage\",\"tabs\"]}",
+      "ciphertextBase64": "7WlkIOKDXh64g6JF+SHnn1toOeQPTQnj8d69/QZBc+2OWyUpgXriS2Evdpq1nYYu2RXEWg53/dbdtWIiNrEIoyyntDJ8AOHkDool6UTzSGW3QH4I6UspUSzx2GF+0MkPkuOQMSEBWqg7mAXyPXhM6L8x5GnBuLWXg4Ok3P5/tqAmGLb4nDiHYNKY6B6u1NGTM3EjFwcCaNKEaLP4XiwfRwFFLGo4wRNiht/X0uHk+Jt0gQ9PAH0HF5sP2lz9V8/8bmEjcRk0C94WzyZpZrdxxzNUb7vu8/7n9ATvkDRjt8p+FxuZ58n7lDVXK0ZUtXi/rOGvLWAFP9yGyX08LWOIBnCpNYcHay4RkE7eYDqKxukS6ZZDO56Zbk6+ikOFd56Cpyu76sjgvHDntyqD8IMTePiVzF+iXQ==",
+      "idKeyBase64": "gIGCg4SFhoeIiYqLjI2Oj5CRkpOUlZaXmJmam5ydnp8="
+    }
+  ],
+  "recordIds": [
+    {
+      "idKeyBase64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+      "collection": "readingList",
+      "naturalKey": "https://webkit.org/blog/",
+      "hmacMessage": "readingList\nhttps://webkit.org/blog/",
+      "hmacHex": "c77daab2c91ee6bddd97a75ca579e8ef73936579366ab90388e1fb0ccef98289",
+      "recordId": "y562vmwjd3tl3xmxu5okk6pi55"
+    },
+    {
+      "idKeyBase64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+      "collection": "settings",
+      "naturalKey": "privacy.httpsOnly",
+      "hmacMessage": "settings\nprivacy.httpsOnly",
+      "hmacHex": "384c284b51be26f928aaf9e99d4a0318e483a777ccc51fa184e6685fe274d6b6",
+      "recordId": "hbgcqs2rxytpskfk7huz2sqddd"
+    },
+    {
+      "idKeyBase64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+      "collection": "extensions",
+      "naturalKey": "firefox:{d634138d-c276-4fc8-924b-40a0ea21d284}",
+      "hmacMessage": "extensions\nfirefox:{d634138d-c276-4fc8-924b-40a0ea21d284}",
+      "hmacHex": "037d0629d63c1d085e29c840b46cbefb46d12a43adb498a4c0a6c9e1652f3f49",
+      "recordId": "an6qmkowhqoqqxrjzbali3f67n"
+    },
+    {
+      "idKeyBase64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+      "collection": "profile",
+      "naturalKey": "profile",
+      "hmacMessage": "profile\nprofile",
+      "hmacHex": "ba65456561c0cd6ea6d29d9b7863aaf4b2cf4a069ad143ebdda4b87000703931",
+      "recordId": "xjsukzlbydgw5jwstwnxqy5k6s"
+    },
+    {
+      "idKeyBase64": "oKGio6SlpqeoqaqrrK2ur7CxsrO0tba3uLm6u7y9vr8=",
+      "collection": "tabs",
+      "naturalKey": "d3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "hmacMessage": "tabs\nd3c1a2b4-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+      "hmacHex": "00b4e988bbef00cdce0a9b324da0a89d1a335503909a00e862abb116fb93ce94",
+      "recordId": "ac2otcf354am3tqktmze3ifitu"
+    }
+  ],
+  "extensionPermissions": [
+    {
+      "approved": [
+        "storage",
+        "tabs"
+      ],
+      "asked": [
+        "storage"
+      ],
+      "automatic": true
+    },
+    {
+      "approved": [
+        "storage",
+        "tabs"
+      ],
+      "asked": [
+        "tabs",
+        "storage"
+      ],
+      "automatic": true
+    },
+    {
+      "approved": [
+        "storage"
+      ],
+      "asked": [
+        "storage",
+        "tabs"
+      ],
+      "automatic": false
+    },
+    {
+      "approved": [
+        "storage",
+        "https://example.com/*"
+      ],
+      "asked": [
+        "storage",
+        "<all_urls>"
+      ],
+      "automatic": false
+    },
+    {
+      "approved": [
+        "<all_urls>"
+      ],
+      "asked": [
+        "https://example.com/*"
+      ],
+      "automatic": false
+    },
+    {
+      "approved": [],
+      "asked": [],
+      "automatic": true
+    }
+  ],
+  "encoding": {
+    "hex": "lower-case hex",
+    "base64": "standard alphabet with padding (RFC 4648 section 4)"
+  },
+  "generatedBy": "go run ./cmd/vectors (saker-sync-server)"
+}

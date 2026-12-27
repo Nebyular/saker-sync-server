@@ -23,7 +23,7 @@ func TestInfoAndSecurityHeaders(t *testing.T) {
 	r := e.do("GET", "/v1/info", "", nil, "Origin", "https://evil.example")
 	mustStatus(t, r, 200)
 	m := r.JSON(t)
-	if m["server"] != "saker-sync" || m["registration"] != "invite" || fmt.Sprint(m["protocol"]) != "[1]" {
+	if m["server"] != "saker-sync" || m["registration"] != "invite" || fmt.Sprint(m["protocol"]) != "[2]" {
 		t.Fatalf("info: %s", r.Body)
 	}
 	lim := m["limits"].(map[string]any)
@@ -71,14 +71,14 @@ func TestAccountsAndSessions(t *testing.T) {
 	key := randBytes(32)
 
 	// Invites.
-	r := e.do("POST", "/v1/accounts", "", newAccountBody("alice", "", key))
+	r := e.do("POST", "/v2/accounts", "", newAccountBody("alice", "", key))
 	if r.Status != 403 || errCode(t, r) != "forbidden" {
 		t.Fatalf("no invite: %d %s", r.Status, r.Body)
 	}
-	r = e.do("POST", "/v1/accounts", "", newAccountBody("alice", "AAAA-BBBB-CCCC-DDDD", key))
+	r = e.do("POST", "/v2/accounts", "", newAccountBody("alice", "AAAA-BBBB-CCCC-DDDD", key))
 	mustStatus(t, r, 403)
 	inv := e.invite()
-	r = e.do("POST", "/v1/accounts", "", newAccountBody("alice", strings.ToLower(strings.ReplaceAll(inv, "-", " ")), key))
+	r = e.do("POST", "/v2/accounts", "", newAccountBody("alice", strings.ToLower(strings.ReplaceAll(inv, "-", " ")), key))
 	mustStatus(t, r, 201)
 	m := r.JSON(t)
 	tok := m["token"].(string)
@@ -90,29 +90,29 @@ func TestAccountsAndSessions(t *testing.T) {
 		t.Fatalf("expires %v", m["expires"])
 	}
 	// A used invite fails.
-	mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("bob", inv, key)), 403)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("bob", inv, key)), 403)
 	// A taken username (case-insensitively) conflicts, and doesn't use up the invite.
 	inv2 := e.invite()
-	r = e.do("POST", "/v1/accounts", "", newAccountBody("ALICE", inv2, key))
+	r = e.do("POST", "/v2/accounts", "", newAccountBody("ALICE", inv2, key))
 	if r.Status != 409 || errCode(t, r) != "conflict" {
 		t.Fatalf("taken: %d %s", r.Status, r.Body)
 	}
-	mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("bob", inv2, key)), 201)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("bob", inv2, key)), 201)
 
 	// Validation.
 	bad := newAccountBody("carol", e.invite(), key)
 	bad["kdf"] = map[string]any{"salt": b64(randBytes(16)), "memory": 1024, "iterations": 3}
-	if r := e.do("POST", "/v1/accounts", "", bad); r.Status != 400 || errCode(t, r) != "invalid" {
+	if r := e.do("POST", "/v2/accounts", "", bad); r.Status != 400 || errCode(t, r) != "invalid" {
 		t.Fatalf("bad kdf: %d %s", r.Status, r.Body)
 	}
 	bad = newAccountBody("bad name!", e.invite(), key)
-	mustStatus(t, e.do("POST", "/v1/accounts", "", bad), 400)
-	mustStatus(t, e.do("POST", "/v1/accounts", "", "not json"), 400)
-	mustStatus(t, e.do("POST", "/v1/accounts", "", `{"username":"x"} {"again":1}`), 400)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", bad), 400)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", "not json"), 400)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", `{"username":"x"} {"again":1}`), 400)
 
 	// Registration closed.
 	e.app.Config.Update(func(c *config.Config) { c.Registration = config.RegClosed })
-	mustStatus(t, e.do("POST", "/v1/accounts", "", newAccountBody("dave", e.invite(), key)), 403)
+	mustStatus(t, e.do("POST", "/v2/accounts", "", newAccountBody("dave", e.invite(), key)), 403)
 	e.app.Config.Update(func(c *config.Config) { c.Registration = config.RegInvite })
 
 	// Prelogin: real parameters for alice, stable fake ones for unknown names.
@@ -129,45 +129,50 @@ func TestAccountsAndSessions(t *testing.T) {
 
 	// Sign-in.
 	alice := account{"alice", key, tok, m["device"].(string)}
-	other := e.signIn(alice, "Work PC")
-	r = e.do("POST", "/v1/sessions", "", map[string]any{"username": "alice", "authKey": b64(randBytes(32)), "deviceName": "x", "platform": "macos"})
+	e.app.Limits.SignInIP, e.app.Limits.PreloginIP = newLooseLimiter(), newLooseLimiter()
+	second := e.signInV2(alice)
+	mustStatus(t, second, 200)
+	other := account{Token: second.JSON(t)["token"].(string), Device: second.JSON(t)["device"].(string)}
+	wrong := alice
+	wrong.AuthKey = randBytes(32)
+	r = e.signInV2(wrong)
 	if r.Status != 401 || errCode(t, r) != "unauthorised" {
 		t.Fatalf("wrong key: %d %s", r.Status, r.Body)
 	}
-	r = e.do("POST", "/v1/sessions", "", map[string]any{"username": "nobody", "authKey": b64(key), "deviceName": "x", "platform": "macos"})
+	r = e.signInV2(account{Username: "nobody", AuthKey: key})
 	mustStatus(t, r, 401)
 
 	// Devices.
-	r = e.do("GET", "/v1/devices", alice.Token, nil)
+	r = e.do("GET", "/v2/devices", alice.Token, nil)
 	mustStatus(t, r, 200)
 	if !strings.Contains(string(r.Body), `"current":true`) || strings.Count(string(r.Body), `"id"`) != 2 {
 		t.Fatalf("devices: %s", r.Body)
 	}
-	mustStatus(t, e.do("DELETE", "/v1/devices/"+other.Device, alice.Token, nil), 204)
-	mustStatus(t, e.do("GET", "/v1/devices", other.Token, nil), 401)
-	mustStatus(t, e.do("DELETE", "/v1/devices/"+other.Device, alice.Token, nil), 404)
-	mustStatus(t, e.do("DELETE", "/v1/devices/not-a-device", alice.Token, nil), 404)
+	mustStatus(t, e.do("DELETE", "/v2/devices/"+other.Device, alice.Token, nil), 204)
+	mustStatus(t, e.do("GET", "/v2/devices", other.Token, nil), 401)
+	mustStatus(t, e.do("DELETE", "/v2/devices/"+other.Device, alice.Token, nil), 404)
+	mustStatus(t, e.do("DELETE", "/v2/devices/not-a-device", alice.Token, nil), 404)
 
 	// Authentication failures.
-	mustStatus(t, e.do("GET", "/v1/devices", "", nil), 401)
-	mustStatus(t, e.do("GET", "/v1/devices", "short", nil), 401)
-	mustStatus(t, e.do("GET", "/v1/devices", strings.Repeat("A", 43), nil), 401)
+	mustStatus(t, e.do("GET", "/v2/devices", "", nil), 401)
+	mustStatus(t, e.do("GET", "/v2/devices", "short", nil), 401)
+	mustStatus(t, e.do("GET", "/v2/devices", strings.Repeat("A", 43), nil), 401)
 	// The API takes no cookies.
-	mustStatus(t, e.do("GET", "/v1/devices", "", nil, "Cookie", "token="+alice.Token+"; __Host-saker-admin="+alice.Token), 401)
+	mustStatus(t, e.do("GET", "/v2/devices", "", nil, "Cookie", "token="+alice.Token+"; __Host-saker-admin="+alice.Token), 401)
 
 	// Admin lock.
 	acc, _ := e.app.Store.AccountByUsername(context.Background(), "alice")
 	e.app.Store.SetLocked(context.Background(), acc.ID, true)
-	if r := e.do("GET", "/v1/devices", alice.Token, nil); r.Status != 403 || errCode(t, r) != "forbidden" {
+	if r := e.do("GET", "/v2/devices", alice.Token, nil); r.Status != 403 || errCode(t, r) != "forbidden" {
 		t.Fatalf("locked: %d", r.Status)
 	}
-	r = e.do("POST", "/v1/sessions", "", map[string]any{"username": "alice", "authKey": b64(key), "deviceName": "x", "platform": "macos"})
+	r = e.signInV2(alice)
 	mustStatus(t, r, 403)
 	e.app.Store.SetLocked(context.Background(), acc.ID, false)
 
 	// Sign out.
-	mustStatus(t, e.do("DELETE", "/v1/sessions/current", alice.Token, nil), 204)
-	mustStatus(t, e.do("GET", "/v1/devices", alice.Token, nil), 401)
+	mustStatus(t, e.do("DELETE", "/v2/sessions/current", alice.Token, nil), 204)
+	mustStatus(t, e.do("GET", "/v2/devices", alice.Token, nil), 401)
 }
 
 func TestSignInLockout(t *testing.T) {
@@ -225,8 +230,9 @@ func TestSignInRateLimitPerIP(t *testing.T) {
 	}
 	// Account creation: per IP, and wrong invite codes lock out.
 	got429 = false
+	e.app.Limits.PreloginIP = newLooseLimiter()
 	for i := 0; i < 8; i++ {
-		r := e.do("POST", "/v1/accounts", "", newAccountBody(fmt.Sprintf("n%d", i), "WRNG-CODE-WRNG-CODE", randBytes(32)))
+		r := e.do("POST", "/v2/accounts", "", newAccountBody(fmt.Sprintf("n%d", i), "WRNG-CODE-WRNG-CODE", randBytes(32)))
 		if r.Status == 429 {
 			got429 = true
 			break
@@ -493,6 +499,7 @@ func TestPassphraseChangeAndAccountDeletion(t *testing.T) {
 
 func TestPurgeAndOldest(t *testing.T) {
 	e := newEnv(t)
+	e.invite()
 	a := e.register("alice")
 	ctx := context.Background()
 	recs := []any{rec("s", "history", "a", 20), rec("s", "history", "b", 20), rec("s", "history", "c", 20)}

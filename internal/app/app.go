@@ -253,6 +253,24 @@ func (a *App) netConfig() config.Config {
 	return c
 }
 
+// SpeaksV2 reports whether the server can check version 2's proofs: behind a
+// reverse proxy it needs the addresses devices use.
+func (a *App) SpeaksV2() bool {
+	c := a.netConfig()
+	return c.TLS != config.TLSProxy || len(c.Addresses) > 0
+}
+
+// OwnAddress reports whether a proof was made for this server (spec v2, 7.3):
+// for a key it presents or, behind a reverse proxy, for an address its admin entered.
+func (a *App) OwnAddress(host string, spki []byte) bool {
+	c := a.netConfig()
+	if c.TLS != config.TLSProxy {
+		return a.TLS != nil && a.TLS.Presents(spki)
+	}
+	hosts, err := config.ProofHosts(c.Addresses)
+	return err == nil && slices.Contains(hosts, host)
+}
+
 // AdminAllowed reports whether the client may reach /admin.
 func (a *App) AdminAllowed(r *http.Request) bool {
 	c := a.netConfig()
